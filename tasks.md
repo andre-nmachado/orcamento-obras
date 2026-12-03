@@ -1,0 +1,121 @@
+# Tarefas — Sistema de Orçamento de Obras (MVP)
+
+> **Baseado em:** `spec.md` v0.4 e `plan.md`
+>
+> **Como usar:** execute **uma tarefa por vez**, na ordem. Uma tarefa só está concluída quando **todos** os itens de "Pronto quando" foram conferidos. Depois de cada tarefa concluída: marque `[x]`, faça commit e push.
+
+---
+
+## Fase 1 — Supabase (o lote)
+
+- [ ] **T01 — Criar conta e projeto no Supabase**
+  - Criar conta em supabase.com e um projeto chamado `orcamento-obras`.
+  - **Pronto quando:** o painel do projeto abre e mostra o banco vazio.
+
+- [ ] **T02 — Configurar o login**
+  - Desligar o cadastro público (RN-12).
+  - Criar dois usuários de teste pelo painel: **André** e **Maria**.
+  - **Pronto quando:** os dois usuários aparecem na lista de usuários do painel.
+
+---
+
+## Fase 2 — Banco de dados (a fundação)
+
+- [ ] **T03 — Criar as tabelas**
+  - Criar `obras`, `orcamentos`, `etapas` e `itens` conforme o `plan.md`, seção 3.1, com todas as regras (obrigatórios, `CHECK`, `ON DELETE RESTRICT`).
+  - Salvar o SQL em `supabase/schema.sql`.
+  - **Pronto quando**, testando direto no SQL Editor do Supabase:
+    - inserir obra sem endereço é recusado (RN-01);
+    - inserir orçamento sem obra é recusado (RN-02, CA-3.3);
+    - inserir item com quantidade 0 é recusado (RN-09);
+    - inserir item com data-base "out/2026" é recusado (RN-16);
+    - excluir etapa que tem item é recusado (RN-08).
+
+- [ ] **T04 — Criar as views de cálculo**
+  - Criar `itens_calculados`, `etapas_calculadas` e `orcamentos_calculados` conforme o `plan.md`, seção 3.2.
+  - **Pronto quando**, consultando as views:
+    - item de 0,5 × 2,01 mostra total **1,01** (CA-5.4);
+    - três itens de 1 × 0,333 somam subtotal **0,99** (CA-5.5);
+    - depois de excluir o item 1.1, o antigo 1.2 aparece como 1.1 (RN-06).
+
+- [ ] **T05 — Ativar a segurança (RLS)**
+  - Ativar RLS em todas as tabelas e criar as permissões do `plan.md`, seção 3.3.
+  - **Pronto quando:**
+    - logado como Maria, uma obra do André não aparece (RN-10);
+    - excluir uma obra ou um orçamento é recusado (RN-14).
+
+---
+
+## Fase 3 — Projeto React (ligar água e luz)
+
+- [ ] **T06 — Criar o projeto React**
+  - Criar o projeto com Vite dentro da pasta do repositório.
+  - Criar `.env.local` com a URL e a chave pública do Supabase, e garantir que ele está no `.gitignore`.
+  - **Pronto quando:** a página inicial do Vite abre no navegador e `git status` **não** mostra o `.env.local`.
+
+- [ ] **T07 — Conectar ao Supabase**
+  - Criar `src/supabase.js` com a conexão.
+  - **Pronto quando:** uma tela de teste consegue ler do banco sem erro no console.
+
+---
+
+## Fase 4 — Login (a portaria)
+
+- [ ] **T08 — Tela de login e botão sair**
+  - **Pronto quando:** CA-1.1 e CA-1.2 passam.
+
+---
+
+## Fase 5 — Obras e orçamentos (estrutura)
+
+- [ ] **T09 — Tela "Minhas obras": listar e cadastrar**
+  - **Pronto quando:** CA-2.1, CA-2.2 e CA-1.3 passam.
+
+- [ ] **T10 — Editar obra**
+  - **Pronto quando:** alterar o nome de uma obra reflete na lista (RN-13).
+
+- [ ] **T11 — Tela "Obra": listar e criar orçamentos**
+  - **Pronto quando:** CA-3.1, CA-3.2, CA-6.1 e CA-6.3 passam.
+
+- [ ] **T12 — Editar orçamento**
+  - **Pronto quando:** alterar o nome de um orçamento reflete na lista (RN-13).
+
+---
+
+## Fase 6 — Tela do orçamento (acabamento)
+
+- [ ] **T13 — Exibir o orçamento como planilha** (só leitura)
+  - Layout do `spec.md`, seção 5.1, lendo das views.
+  - **Pronto quando:** CA-6.2 e CA-6.4 passam, com valores no formato R$ 1.250,00 (RN-11, RN-15).
+
+- [ ] **T14 — Criar, editar e excluir etapas**
+  - **Pronto quando:** CA-3B.1 e CA-3B.2 passam.
+
+- [ ] **T15 — Adicionar item**
+  - **Pronto quando:** CA-4.1, CA-4.2, CA-4.5, CA-5.1 e CA-5.3 passam.
+
+- [ ] **T16 — Editar e excluir item**
+  - **Pronto quando:** CA-4.3 e CA-4.4 passam.
+
+- [ ] **T17 — Conferir os cálculos pela tela**
+  - **Pronto quando:** CA-5.2, CA-5.4 e CA-5.5 passam **na tela** (e não só no banco).
+
+---
+
+## Fase 7 — Publicação (entrega da obra)
+
+- [ ] **T18 — Publicar na Vercel**
+  - Conectar o repositório e cadastrar as variáveis do Supabase no painel da Vercel.
+  - **Pronto quando:** o sistema abre pelo endereço público e o login funciona.
+
+- [ ] **T19 — README em inglês**
+  - O que é o sistema, como rodar localmente e link para a versão publicada.
+  - **Pronto quando:** outra pessoa consegue entender o projeto só lendo o README.
+
+---
+
+## Fase 8 — Recebimento definitivo
+
+- [ ] **T20 — Vistoria final**
+  - Na versão **publicada**, testar **todos** os critérios de aceitação do `spec.md`, com os usuários André e Maria.
+  - **Pronto quando:** todos os CAs passam. Qualquer falha vira uma nova tarefa, que é corrigida e testada de novo.
