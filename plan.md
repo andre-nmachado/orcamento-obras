@@ -1,0 +1,159 @@
+# Plano técnico — Sistema de Orçamento de Obras (MVP)
+
+> **Versão:** 0.1 · **Baseado em:** `spec.md` v0.4
+>
+> Este documento define **como** o sistema será construído. O **que** ele faz está no `spec.md`. Em caso de conflito, o `spec.md` prevalece, e este plano deve ser corrigido.
+
+---
+
+## 1. Tecnologias
+
+| Camada | Tecnologia | Por quê |
+|---|---|---|
+| Interface (frontend) | **React** + **Vite**, em JavaScript | padrão de mercado; Vite cria e roda o projeto com poucos comandos |
+| Banco de dados | **Supabase** (PostgreSQL) | banco relacional, com painel web para ver e editar dados |
+| Login | **Supabase Auth** (e-mail e senha) | login pronto; cadastro público desligado (RN-12) |
+| Segurança dos dados | **RLS** (Row Level Security) do PostgreSQL | cada usuário só enxerga as próprias linhas, garantido pelo banco (RN-10) |
+| Publicação | **Vercel** | publica o frontend a partir do GitHub |
+| Versionamento | **Git** + **GitHub** | histórico e backup |
+
+**Não usar neste MVP:** TypeScript, bibliotecas de estado (Redux etc.), frameworks de CSS, backend próprio (Node/Express). O Supabase faz o papel do backend.
+
+---
+
+## 2. Arquitetura
+
+```
+Navegador (React)  ──HTTP──►  Supabase API  ──►  PostgreSQL
+   telas e formulários          login + RLS        tabelas, regras (CHECK),
+   avisos de erro rápidos                          totais e numeração (views)
+```
+
+- **O banco é a última barreira.** Toda regra de negócio que puder ser escrita no banco (obrigatório, maior que zero, exclusão proibida, isolamento por usuário) **é escrita no banco**. A validação na tela existe só para avisar o usuário mais rápido (lição do Dia 1).
+- **Os totais e a numeração são calculados pelo banco**, em *views* (consultas salvas). Assim o cálculo é o mesmo para todas as telas e nunca é gravado (RN-07).
+
+---
+
+## 3. Banco de dados
+
+### 3.1 Tabelas
+
+Todas as tabelas têm `id` (chave primária, gerada automaticamente) e `criado_em` (data e hora, preenchida automaticamente).
+
+**obras**
+| Coluna | Tipo | Regra |
+|---|---|---|
+| usuario_id | uuid | dono; preenchido automaticamente com o usuário logado |
+| nome | text | obrigatório, não vazio (RN-01) |
+| endereco | text | obrigatório, não vazio (RN-01) |
+
+**orcamentos**
+| Coluna | Tipo | Regra |
+|---|---|---|
+| obra_id | referência a obras | obrigatório (RN-02) |
+| nome | text | obrigatório, não vazio |
+
+**etapas**
+| Coluna | Tipo | Regra |
+|---|---|---|
+| orcamento_id | referência a orcamentos | obrigatório (RN-04) |
+| nome | text | obrigatório, não vazio |
+
+**itens**
+| Coluna | Tipo | Regra |
+|---|---|---|
+| etapa_id | referência a etapas | obrigatório; **ON DELETE RESTRICT** (RN-08) |
+| fonte | text | obrigatório, texto livre (RN-03) |
+| data_base | text | obrigatório, formato MM/AAAA, mês 01–12 (RN-03, RN-16) |
+| codigo | text | opcional |
+| descricao | text | obrigatório, não vazio |
+| unidade | text | obrigatório, não vazio |
+| quantidade | numeric | obrigatório, `CHECK (quantidade > 0)` (RN-09) |
+| preco_unitario | numeric | obrigatório, `CHECK (preco_unitario > 0)` (RN-09) |
+| memoria_calculo | text | opcional |
+
+**Tipos numéricos:** quantidade e preço usam `numeric` (decimal exato), **nunca** `float`/`real`. Isso evita erros de arredondamento do computador.
+
+**Sem colunas de total ou de número**: são calculados nas views (RN-06, RN-07).
+
+### 3.2 Views (cálculos)
+
+| View | O que calcula |
+|---|---|
+| `itens_calculados` | para cada item: número (1.1, 1.2…) e `total = round(quantidade * preco_unitario, 2)` |
+| `etapas_calculadas` | para cada etapa: número (1, 2…) e subtotal (soma dos totais dos itens) |
+| `orcamentos_calculados` | para cada orçamento: total (soma dos subtotais das etapas) |
+
+- **Numeração:** `row_number()` pela ordem de `criado_em`, dentro de cada orçamento (etapas) ou de cada etapa (itens). Como é recalculada a cada consulta, a renumeração após exclusão é automática (RN-06).
+- **Arredondamento:** `round(valor, 2)` do PostgreSQL com `numeric` arredonda "meio para cima", com o mesmo resultado do ARRED do Excel, e sem erro de ponto flutuante (RN-07, CA-5.4).
+- As views herdam a segurança das tabelas (`security_invoker`), para que a RLS continue valendo.
+
+### 3.3 Segurança (RLS)
+
+- RLS **ativada em todas as tabelas**.
+- Um usuário só vê e altera obras com `usuario_id` igual ao seu; orçamentos, etapas e itens seguem a obra a que pertencem (RN-10).
+- **Permissões por tabela:**
+
+| Tabela | Ver | Criar | Editar | Excluir |
+|---|---|---|---|---|
+| obras | ✔ | ✔ | ✔ | ✘ (RN-14) |
+| orcamentos | ✔ | ✔ | ✔ | ✘ (RN-14) |
+| etapas | ✔ | ✔ | ✔ | ✔ só se vazia (RN-08) |
+| itens | ✔ | ✔ | ✔ | ✔ |
+
+- **Cadastro público desligado** no Supabase Auth; contas criadas pelo administrador no painel (RN-12).
+
+---
+
+## 4. Telas
+
+| Tela | Conteúdo | Critérios |
+|---|---|---|
+| **Login** | e-mail, senha, botão Entrar | CA-1.1, CA-1.2 |
+| **Minhas obras** | lista de obras; formulário de nova obra; editar nome e endereço | CA-1.3, CA-2.x |
+| **Obra** | lista de orçamentos com total; criar e editar orçamento; mensagem de lista vazia | CA-3.x, CA-6.1, CA-6.3 |
+| **Orçamento** | **tabela com cara de planilha orçamentária** (layout da seção 5.1 do spec): etapas em linhas de destaque com subtotal, itens numerados com total, linha final de TOTAL; criar, editar e excluir etapa e item por formulário | CA-3B.x, CA-4.x, CA-5.x, CA-6.2, CA-6.4 |
+
+- Valores exibidos no formato brasileiro, `R$ 1.250,00` (RN-11).
+- Mensagens de erro exatamente como escritas nos critérios de aceitação.
+
+---
+
+## 5. Estrutura de pastas
+
+```
+orcamento-obras/
+├── spec.md
+├── plan.md
+├── tasks.md
+├── AGENTS.md
+├── README.md
+├── supabase/
+│   └── schema.sql      ← tabelas, views e RLS
+└── src/
+    ├── main.jsx
+    ├── App.jsx
+    ├── supabase.js     ← conexão com o Supabase
+    ├── formatar.js     ← formatação de moeda e números
+    └── telas/
+        ├── Login.jsx
+        ├── Obras.jsx
+        ├── Obra.jsx
+        └── Orcamento.jsx
+```
+
+---
+
+## 6. Configuração e segredos
+
+- A URL e a chave pública do Supabase ficam em um arquivo `.env.local`, **fora do Git** (listado no `.gitignore`).
+- Nenhuma senha ou chave aparece no código.
+- Na Vercel, as mesmas variáveis são cadastradas no painel do projeto.
+
+---
+
+## 7. Testes
+
+- Cada critério de aceitação do `spec.md` é testado **manualmente** na tela, com os valores exatos do critério, antes de marcar a tarefa como concluída.
+- Os critérios de cálculo (CA-5.4 e CA-5.5) são conferidos também direto no banco, consultando as views.
+- O isolamento de dados (CA-1.3) é testado com **dois usuários** reais.

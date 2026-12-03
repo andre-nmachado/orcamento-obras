@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 0.2 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 0.4 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -58,6 +58,7 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 - Sub-etapas (ex.: 1.1.1)
 - Reordenar etapas e itens, ou mover item entre etapas
 - Exportação para Excel ou PDF
+- Edição direta nas células da planilha, copiar/colar do Excel e arrastar linhas
 - Cronograma físico-financeiro, curva S e curva ABC (Pareto)
 - Controle de saldo e de gastos da obra
 - Exibir todos os erros de um formulário de uma só vez
@@ -94,7 +95,7 @@ Campos marcados com **\*** são obrigatórios.
 | Campo | Observação |
 |---|---|
 | fonte\* | texto livre (ex.: SINAPI, ORSE, GOINFRA, SICRO, Cotação) |
-| data-base\* | mês/ano de referência do preço (ex.: 10/2026) |
+| data-base\* | mês/ano de referência do preço, **formato MM/AAAA** (ex.: 10/2026) |
 | código | texto; **opcional** (itens de cotação podem não ter código) |
 | descrição\* | texto |
 | unidade\* | ex.: m², m³, un |
@@ -105,6 +106,24 @@ Campos marcados com **\*** são obrigatórios.
 | número | **calculado** pela ordem de cadastro (não digitado) |
 
 > Totais (do item, da etapa e do orçamento) **não são campos**: são sempre calculados na hora da exibição.
+
+### 5.1 Layout da tela do orçamento
+
+O orçamento é exibido como uma **planilha orçamentária**, com estas colunas, nesta ordem:
+
+| Item | Fonte | Código | Data-base | Descrição | Unid. | Quant. | Preço unit. (R$) | Total (R$) |
+|---|---|---|---|---|---|---|---|---|
+| **1** | | | | **SERVIÇOS PRELIMINARES** | | | | **2.050,00** |
+| 1.1 | SINAPI | 89526 | 10/2026 | Limpeza de calçada | m² | 500,00 | 2,50 | 1.250,00 |
+| 1.2 | Cotação | | 11/2026 | Placa de obra | un | 1,00 | 800,00 | 800,00 |
+| | | | | | | | **TOTAL** | **2.050,00** |
+
+- Cada **etapa** é uma linha em **negrito**, com o número, o nome em **MAIÚSCULAS** e o subtotal na coluna Total.
+- Os **itens** aparecem logo abaixo da sua etapa.
+- A última linha mostra o **TOTAL** do orçamento, em negrito.
+- Quantidade, preço unitário e total são exibidos com **2 casas decimais** no formato brasileiro.
+- A **memória de cálculo** não é uma coluna: aparece ao abrir o item.
+- Fora do escopo: digitar direto nas células, copiar/colar do Excel e arrastar linhas (versão 2).
 
 ---
 
@@ -124,6 +143,8 @@ Campos marcados com **\*** são obrigatórios.
 - **RN-12** — As contas de usuário são criadas apenas pelo administrador. Não há cadastro público no MVP.
 - **RN-13** — O usuário pode editar obras, orçamentos, etapas e itens.
 - **RN-14** — Obras e orçamentos não podem ser excluídos pelo sistema no MVP; a exclusão é feita apenas pelo administrador, diretamente no banco de dados.
+- **RN-15** — A tela do orçamento tem **aparência de planilha orçamentária**, conforme o layout da seção 5.1. Criar e editar etapas e itens é feito por formulário (não se digita direto nas células).
+- **RN-16** — A data-base do item deve estar no formato **MM/AAAA**, com mês de 01 a 12 (ex.: 10/2026). Outros formatos ("out/2026", "10/26") são recusados.
 
 ---
 
@@ -213,6 +234,11 @@ Dado que a etapa 1 tem o item 1.1 (R$ 1.250,00) e o item 1.2 "Placa de obra" (R$
 quando o André exclui o item 1.1,
 então a "Placa de obra" passa a ser o item 1.1 e o subtotal da etapa passa a R$ 800,00.
 
+**CA-4.5 — data-base em formato inválido**
+Dado que o orçamento R00 tem a etapa "1. Serviços Preliminares",
+quando o André adiciona um item com data-base "out/2026",
+então o sistema mostra "Informe a data-base no formato MM/AAAA (ex.: 10/2026)" e o item não é adicionado.
+
 ### 5. Cálculos
 **CA-5.1 — total do item**
 Dado um orçamento com uma etapa,
@@ -249,6 +275,11 @@ então ele vê o orçamento "R00" na lista, com total de R$ 1.250,00.
 Dado o mesmo orçamento R00,
 quando o André abre o R00,
 então ele vê a etapa "1. Serviços Preliminares" com subtotal de R$ 1.250,00 e, dentro dela, o item 1.1: SINAPI · 10/2026 · 89526 · Limpeza de calçada · m² · 500,00 · R$ 2,50 · R$ 1.250,00.
+
+**CA-6.4 — aparência de planilha**
+Dado o orçamento R00 com a etapa "Serviços Preliminares" e os itens 1.1 (Limpeza de calçada, R$ 1.250,00) e 1.2 (Placa de obra, R$ 800,00),
+quando o André abre o R00,
+então ele vê uma tabela com as colunas Item, Fonte, Código, Data-base, Descrição, Unid., Quant., Preço unit. (R$) e Total (R$); a linha "1 — SERVIÇOS PRELIMINARES — 2.050,00" em negrito; as linhas 1.1 e 1.2 abaixo dela; e a linha final "TOTAL — 2.050,00" em negrito.
 
 **CA-6.3 — obra sem orçamentos**
 Dado que a obra "Parque Mutirama" não tem orçamentos,
