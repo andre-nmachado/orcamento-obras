@@ -1,0 +1,267 @@
+# Especificação — Sistema de Orçamento de Obras (MVP)
+
+> **Versão:** 0.2 · **Autor:** André Naves Machado · **Status:** em revisão
+>
+> Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
+
+---
+
+## 1. Visão geral
+
+Montar orçamentos de obras em planilhas é trabalhoso e sujeito a erro: as planilhas são longas, e é comum esquecer de somar células ou alterar uma fórmula sem perceber.
+
+Este sistema permite montar orçamentos de obras **sem fórmulas manuais**: o usuário cadastra etapas e itens, e o sistema calcula automaticamente a numeração, os totais dos itens, os subtotais das etapas e o total do orçamento.
+
+É destinado a engenheiros e arquitetos que elaboram orçamentos de obras. O resultado é um orçamento organizado e livre de erros de cálculo, mais fácil de conferir e de analisar.
+
+---
+
+## 2. Usuários
+
+No MVP existe **um único tipo de usuário**. Perfis diferentes (por exemplo, analista e gestor) ficam para versões futuras.
+
+As contas de usuário são criadas pelo **administrador** (não há cadastro público).
+
+**O usuário pode:**
+- cadastrar e editar obras, orçamentos, etapas e itens;
+- excluir itens e etapas vazias;
+- consultar as suas obras e orçamentos.
+
+**O usuário não pode:**
+- ver ou alterar obras de outros usuários;
+- excluir uma etapa que tenha itens (é preciso excluir os itens primeiro);
+- excluir obras ou orçamentos (no MVP, só o administrador faz isso, diretamente no banco de dados).
+
+---
+
+## 3. Escopo do MVP
+
+1. **Login** — cada usuário acessa apenas os próprios dados.
+2. **Obras** — cadastrar, editar e listar.
+3. **Orçamentos** — criar dentro de uma obra, editar e listar.
+4. **Etapas** — criar dentro de um orçamento, editar; excluir apenas se estiver vazia.
+5. **Itens** — adicionar a uma etapa, editar e excluir.
+6. **Cálculos** — total do item, subtotal da etapa e total do orçamento, sempre automáticos.
+7. **Consulta** — ver obras, orçamentos, etapas e itens salvos.
+
+---
+
+## 4. Fora do escopo (versão 2 ou posterior)
+
+- Importação automática de tabelas SINAPI, ORSE e GOINFRA
+- Cadastro próprio de serviços para reutilização
+- Composições de custo (serviço com insumos e coeficientes)
+- BDI (simples ou diferenciado)
+- Cadastro público de usuários (no MVP, o administrador cria as contas)
+- Perfis de usuário (ex.: usuário master), permissões e compartilhamento de obras
+- Exclusão de obras e orçamentos pelo sistema
+- Sub-etapas (ex.: 1.1.1)
+- Reordenar etapas e itens, ou mover item entre etapas
+- Exportação para Excel ou PDF
+- Cronograma físico-financeiro, curva S e curva ABC (Pareto)
+- Controle de saldo e de gastos da obra
+- Exibir todos os erros de um formulário de uma só vez
+
+---
+
+## 5. Dados
+
+Campos marcados com **\*** são obrigatórios.
+
+### Obra
+| Campo | Observação |
+|---|---|
+| nome\* | texto |
+| endereço\* | texto |
+| usuário | dono da obra (preenchido pelo sistema) |
+| data de criação | preenchida pelo sistema |
+
+### Orçamento
+| Campo | Observação |
+|---|---|
+| nome\* | ex.: "R00" |
+| obra\* | obra à qual pertence |
+| data de criação | preenchida pelo sistema |
+
+### Etapa
+| Campo | Observação |
+|---|---|
+| nome\* | ex.: "Serviços Preliminares" |
+| orçamento\* | orçamento ao qual pertence |
+| número | **calculado** pela ordem de cadastro (não digitado) |
+
+### Item
+| Campo | Observação |
+|---|---|
+| fonte\* | texto livre (ex.: SINAPI, ORSE, GOINFRA, SICRO, Cotação) |
+| data-base\* | mês/ano de referência do preço (ex.: 10/2026) |
+| código | texto; **opcional** (itens de cotação podem não ter código) |
+| descrição\* | texto |
+| unidade\* | ex.: m², m³, un |
+| quantidade\* | número maior que zero |
+| preço unitário\* | número maior que zero, em R$ |
+| memória de cálculo | texto livre; opcional |
+| etapa\* | etapa à qual pertence |
+| número | **calculado** pela ordem de cadastro (não digitado) |
+
+> Totais (do item, da etapa e do orçamento) **não são campos**: são sempre calculados na hora da exibição.
+
+---
+
+## 6. Regras de negócio
+
+- **RN-01** — Nome e endereço da obra são obrigatórios.
+- **RN-02** — Todo orçamento pertence a uma obra.
+- **RN-03** — Cada item tem a sua própria fonte e data-base, porque um mesmo orçamento pode combinar SINAPI, ORSE, GOINFRA e cotações de datas diferentes.
+- **RN-04** — O orçamento é organizado em etapas, e cada item pertence a uma única etapa.
+- **RN-05** — Há apenas um nível de agrupamento: etapa → itens. Não existem sub-etapas.
+- **RN-06** — A numeração de etapas (1, 2, 3…) e de itens (1.1, 1.2…) é automática, segue a ordem de cadastro e é refeita quando uma etapa ou item é excluído, sem deixar buracos.
+- **RN-07** — Total do item = **ARRED(quantidade × preço unitário; 2)**, isto é, arredondado para 2 casas decimais com o mesmo resultado da função ARRED do Excel (meio para cima, sem erros de ponto flutuante). Subtotal da etapa = soma dos totais dos itens **já arredondados**. Total do orçamento = soma dos subtotais das etapas. Esses valores são **calculados, nunca gravados**.
+- **RN-08** — Uma etapa que tenha itens não pode ser excluída.
+- **RN-09** — Quantidade e preço unitário devem ser maiores que zero.
+- **RN-10** — Cada usuário vê e altera somente os próprios dados. Esta regra e todas as validações acima devem ser garantidas **no backend/banco de dados**, e não apenas na tela.
+- **RN-11** — Valores monetários são exibidos no formato brasileiro, com 2 casas decimais (ex.: R$ 1.250,00).
+- **RN-12** — As contas de usuário são criadas apenas pelo administrador. Não há cadastro público no MVP.
+- **RN-13** — O usuário pode editar obras, orçamentos, etapas e itens.
+- **RN-14** — Obras e orçamentos não podem ser excluídos pelo sistema no MVP; a exclusão é feita apenas pelo administrador, diretamente no banco de dados.
+
+---
+
+## 7. Critérios de aceitação
+
+### 1. Login
+**CA-1.1 — login válido**
+Dado que o usuário André está cadastrado,
+quando ele entra com e-mail e senha corretos,
+então ele vê a lista das obras dele.
+
+**CA-1.2 — senha errada**
+Dado que o usuário André está cadastrado,
+quando ele tenta entrar com a senha errada,
+então o sistema mostra "E-mail ou senha inválidos" e não dá acesso.
+
+**CA-1.3 — isolamento de dados**
+Dado que a usuária Maria cadastrou a obra "Praça X",
+quando o André faz login,
+então a obra "Praça X" não aparece na lista dele.
+
+### 2. Obras
+**CA-2.1 — cadastro válido**
+Dado que o André está logado,
+quando ele cadastra a obra com nome "Praça Jardins do Cerrado" e endereço "APM 05, Goiânia",
+então a obra "Praça Jardins do Cerrado" aparece na lista de obras dele.
+
+**CA-2.2 — cadastro sem endereço**
+Dado que o André está logado,
+quando ele cadastra a obra com nome "Praça Jardins do Cerrado" mas não informa o endereço,
+então o sistema mostra "Informe o endereço da obra" e a obra não aparece na lista.
+
+### 3. Orçamentos
+**CA-3.1 — criar orçamento**
+Dado que o André tem a obra "Praça da Criança",
+quando ele cria o orçamento "R00",
+então o orçamento "R00" aparece na obra, sem itens e com total de R$ 0,00.
+
+**CA-3.2 — orçamento sem nome**
+Dado que o André tem a obra "Praça da Criança",
+quando ele tenta criar um orçamento sem informar o nome,
+então o sistema mostra "Informe o nome do orçamento" e o orçamento não é criado.
+
+**CA-3.3 — orçamento sem obra**
+Dado que um pedido de criação de orçamento não indica nenhuma obra,
+quando esse pedido chega ao sistema,
+então o sistema mostra "Selecione a obra do orçamento" e o orçamento não é criado.
+
+### 3B. Etapas
+**CA-3B.1 — criar etapa**
+Dado que o orçamento R00 está cadastrado e sem nenhuma etapa,
+quando o André adiciona a etapa "Serviços Preliminares",
+então a etapa aparece como "1. Serviços Preliminares", com subtotal de R$ 0,00.
+
+**CA-3B.2 — excluir etapa com itens**
+Dado que a etapa "1. Serviços Preliminares" tem o item 1.1 (limpeza de calçada),
+quando o André tenta excluir a etapa,
+então o sistema mostra "Não é possível excluir: há serviços adicionados na etapa", e a etapa e o item 1.1 continuam aparecendo.
+
+### 4. Itens
+**CA-4.1 — adicionar item na etapa**
+Dado que o orçamento R00 tem a etapa "1. Serviços Preliminares" criada e vazia,
+quando o André adiciona um item com:
+- fonte: SINAPI
+- data-base: 10/2026
+- código: 89526
+- descrição: Limpeza de calçada
+- unidade: m²
+- quantidade: 500,00
+- preço unitário: R$ 2,50
+- memória de cálculo: área externa ao prédio totalizando 500 m²
+
+então o item aparece com o número 1.1, o total do item é R$ 1.250,00 e o subtotal da etapa 1 é R$ 1.250,00.
+
+**CA-4.2 — item sem quantidade**
+Dado que o orçamento R00 tem a etapa "1. Serviços Preliminares",
+quando o André adiciona o item "Poda de árvore" sem informar a quantidade,
+então o sistema mostra "Informe a quantidade do item" e o item não é adicionado.
+
+**CA-4.3 — editar quantidade**
+Dado que o item 1.1 tem 500 m² a R$ 2,50 (total R$ 1.250,00) e é o único da etapa 1,
+quando o André altera a quantidade para 600,
+então o total do item passa a R$ 1.500,00 e o subtotal da etapa 1 passa a R$ 1.500,00.
+
+**CA-4.4 — excluir item e renumerar**
+Dado que a etapa 1 tem o item 1.1 (R$ 1.250,00) e o item 1.2 "Placa de obra" (R$ 800,00), com subtotal de R$ 2.050,00,
+quando o André exclui o item 1.1,
+então a "Placa de obra" passa a ser o item 1.1 e o subtotal da etapa passa a R$ 800,00.
+
+### 5. Cálculos
+**CA-5.1 — total do item**
+Dado um orçamento com uma etapa,
+quando o André adiciona um item com quantidade 10 e preço unitário R$ 35,00,
+então o total do item aparece como R$ 350,00.
+
+**CA-5.2 — total do orçamento com duas etapas**
+Dado um orçamento com a etapa 1 (subtotal R$ 350,00),
+quando o André cria a etapa 2 e adiciona um item com quantidade 2,5 e preço R$ 100,00,
+então o subtotal da etapa 2 é R$ 250,00 e o total do orçamento é R$ 600,00.
+
+**CA-5.3 — quantidade zero**
+Dado um orçamento com uma etapa,
+quando o André tenta adicionar um item com quantidade 0,
+então o sistema mostra "A quantidade deve ser maior que zero" e o item não é salvo.
+
+**CA-5.4 — arredondamento igual ao ARRED do Excel**
+Dado um orçamento com uma etapa vazia,
+quando o André adiciona um item com quantidade 0,5 e preço unitário R$ 2,01,
+então o total do item aparece como R$ 1,01 (e não R$ 1,00).
+
+**CA-5.5 — subtotal soma valores arredondados**
+Dado uma etapa vazia,
+quando o André adiciona três itens, cada um com quantidade 1 e preço unitário R$ 0,333,
+então cada item aparece com total de R$ 0,33 e o subtotal da etapa é R$ 0,99.
+
+### 6. Consulta
+**CA-6.1 — lista de orçamentos da obra**
+Dado que a obra "Praça da Criança" tem o orçamento R00 com o item 1.1 (R$ 1.250,00),
+quando o André abre a obra,
+então ele vê o orçamento "R00" na lista, com total de R$ 1.250,00.
+
+**CA-6.2 — detalhes do orçamento**
+Dado o mesmo orçamento R00,
+quando o André abre o R00,
+então ele vê a etapa "1. Serviços Preliminares" com subtotal de R$ 1.250,00 e, dentro dela, o item 1.1: SINAPI · 10/2026 · 89526 · Limpeza de calçada · m² · 500,00 · R$ 2,50 · R$ 1.250,00.
+
+**CA-6.3 — obra sem orçamentos**
+Dado que a obra "Parque Mutirama" não tem orçamentos,
+quando o André abre a obra,
+então ele vê a mensagem "Nenhum orçamento cadastrado" e o botão "Criar orçamento".
+
+---
+
+## 8. Questões em aberto
+
+Nenhuma no momento. Decisões tomadas na versão 0.2:
+
+1. **Cadastro de usuários:** feito apenas pelo administrador (RN-12).
+2. **Editar e excluir:** o usuário edita tudo; exclui apenas itens e etapas vazias; obras e orçamentos só pelo administrador (RN-13, RN-14).
+3. **Arredondamento:** ARRED(valor; 2) no total de cada item, antes de somar (RN-07).
+4. **Fontes:** texto livre.
