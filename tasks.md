@@ -21,7 +21,7 @@
 
 ## Fase 2 — Banco de dados (a fundação)
 
-- [ ] **T03 — Criar as tabelas**
+- [x] **T03 — Criar as tabelas**
   - Criar `obras`, `orcamentos`, `etapas` e `itens` conforme o `plan.md`, seção 3.1, com todas as regras (obrigatórios, `CHECK`, `ON DELETE RESTRICT`).
   - Salvar o SQL em `supabase/schema.sql`.
   - **Pronto quando**, testando direto no SQL Editor do Supabase:
