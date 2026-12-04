@@ -8,11 +8,11 @@
 
 ## Fase 1 — Supabase (o lote)
 
-- [ ] **T01 — Criar conta e projeto no Supabase**
+- [x] **T01 — Criar conta e projeto no Supabase**
   - Criar conta em supabase.com e um projeto chamado `orcamento-obras`.
   - **Pronto quando:** o painel do projeto abre e mostra o banco vazio.
 
-- [ ] **T02 — Configurar o login**
+- [x] **T02 — Configurar o login**
   - Desligar o cadastro público (RN-12).
   - Criar dois usuários de teste pelo painel: **André** e **Maria**.
   - **Pronto quando:** os dois usuários aparecem na lista de usuários do painel.
