@@ -74,3 +74,48 @@ select
 from public.orcamentos o
 left join public.etapas_calculadas ec on ec.orcamento_id = o.id
 group by o.id;
+
+-- T05: permissões (plan.md, seção 3.3) — cada usuário só acessa o que é seu (RN-10)
+
+-- OBRAS: ver, criar e editar as próprias. Sem permissão de excluir (RN-14).
+create policy "obras_ver" on public.obras for select to authenticated
+  using (usuario_id = (select auth.uid()));
+create policy "obras_criar" on public.obras for insert to authenticated
+  with check (usuario_id = (select auth.uid()));
+create policy "obras_editar" on public.obras for update to authenticated
+  using (usuario_id = (select auth.uid()))
+  with check (usuario_id = (select auth.uid()));
+
+-- ORÇAMENTOS: seguem a obra. Sem permissão de excluir (RN-14).
+create policy "orcamentos_ver" on public.orcamentos for select to authenticated
+  using (exists (select 1 from public.obras o
+                 where o.id = orcamentos.obra_id and o.usuario_id = (select auth.uid())));
+create policy "orcamentos_criar" on public.orcamentos for insert to authenticated
+  with check (exists (select 1 from public.obras o
+                      where o.id = orcamentos.obra_id and o.usuario_id = (select auth.uid())));
+create policy "orcamentos_editar" on public.orcamentos for update to authenticated
+  using (exists (select 1 from public.obras o
+                 where o.id = orcamentos.obra_id and o.usuario_id = (select auth.uid())));
+
+-- ETAPAS: seguem o orçamento. Pode excluir (se vazia, o banco já barra pela RN-08).
+create policy "etapas_tudo" on public.etapas for all to authenticated
+  using (exists (select 1 from public.orcamentos orc join public.obras o on o.id = orc.obra_id
+                 where orc.id = etapas.orcamento_id and o.usuario_id = (select auth.uid())))
+  with check (exists (select 1 from public.orcamentos orc join public.obras o on o.id = orc.obra_id
+                      where orc.id = etapas.orcamento_id and o.usuario_id = (select auth.uid())));
+
+-- ITENS: seguem a etapa. Pode tudo.
+create policy "itens_tudo" on public.itens for all to authenticated
+  using (exists (select 1 from public.etapas e
+                 join public.orcamentos orc on orc.id = e.orcamento_id
+                 join public.obras o on o.id = orc.obra_id
+                 where e.id = itens.etapa_id and o.usuario_id = (select auth.uid())))
+  with check (exists (select 1 from public.etapas e
+                      join public.orcamentos orc on orc.id = e.orcamento_id
+                      join public.obras o on o.id = orc.obra_id
+                      where e.id = itens.etapa_id and o.usuario_id = (select auth.uid())));
+
+-- T05 (correção): permissões gerais (GRANT) para usuários logados
+grant select, insert, update         on public.obras, public.orcamentos to authenticated;
+grant select, insert, update, delete on public.etapas, public.itens    to authenticated;
+grant select on public.itens_calculados, public.etapas_calculadas, public.orcamentos_calculados to authenticated; 

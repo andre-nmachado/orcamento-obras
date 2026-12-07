@@ -31,7 +31,7 @@
     - inserir item com data-base "out/2026" é recusado (RN-16);
     - excluir etapa que tem item é recusado (RN-08).
 
-- [ ] **T04 — Criar as views de cálculo**
+- [x] **T04 — Criar as views de cálculo**
   - Criar `itens_calculados`, `etapas_calculadas` e `orcamentos_calculados` conforme o `plan.md`, seção 3.2.
   - **Pronto quando**, consultando as views:
     - item de 0,5 × 2,01 mostra total **1,01** (CA-5.4);
@@ -119,3 +119,4 @@
 - [ ] **T20 — Vistoria final**
   - Na versão **publicada**, testar **todos** os critérios de aceitação do `spec.md`, com os usuários André e Maria.
   - **Pronto quando:** todos os CAs passam. Qualquer falha vira uma nova tarefa, que é corrigida e testada de novo.
+
