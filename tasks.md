@@ -38,7 +38,7 @@
     - três itens de 1 × 0,333 somam subtotal **0,99** (CA-5.5);
     - depois de excluir o item 1.1, o antigo 1.2 aparece como 1.1 (RN-06).
 
-- [ ] **T05 — Ativar a segurança (RLS)**
+- [x] **T05 — Ativar a segurança (RLS)**
   - Ativar RLS em todas as tabelas e criar as permissões do `plan.md`, seção 3.3.
   - **Pronto quando:**
     - logado como Maria, uma obra do André não aparece (RN-10);
