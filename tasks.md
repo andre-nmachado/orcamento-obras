@@ -48,7 +48,7 @@
 
 ## Fase 3 — Projeto React (ligar água e luz)
 
-- [ ] **T06 — Criar o projeto React**
+- [x] **T06 — Criar o projeto React**
   - Criar o projeto com Vite dentro da pasta do repositório.
   - Criar `.env.local` com a URL e a chave pública do Supabase, e garantir que ele está no `.gitignore`.
   - **Pronto quando:** a página inicial do Vite abre no navegador e `git status` **não** mostra o `.env.local`.

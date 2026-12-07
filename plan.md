@@ -129,17 +129,20 @@ orcamento-obras/
 ├── AGENTS.md
 ├── README.md
 ├── supabase/
-│   └── schema.sql      ← tabelas, views e RLS
-└── src/
-    ├── main.jsx
-    ├── App.jsx
-    ├── supabase.js     ← conexão com o Supabase
-    ├── formatar.js     ← formatação de moeda e números
-    └── telas/
-        ├── Login.jsx
-        ├── Obras.jsx
-        ├── Obra.jsx
-        └── Orcamento.jsx
+│   └── schema.sql          ← tabelas, views e RLS
+└── app/                    ← projeto React (criado com Vite)
+    ├── .env.local          ← chaves do Supabase (fora do Git)
+    ├── package.json
+    └── src/
+        ├── main.jsx
+        ├── App.jsx
+        ├── supabase.js     ← conexão com o Supabase
+        ├── formatar.js     ← formatação de moeda e números
+        └── telas/
+            ├── Login.jsx
+            ├── Obras.jsx
+            ├── Obra.jsx
+            └── Orcamento.jsx
 ```
 
 ---
