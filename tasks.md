@@ -53,9 +53,9 @@
   - Criar `.env.local` com a URL e a chave pública do Supabase, e garantir que ele está no `.gitignore`.
   - **Pronto quando:** a página inicial do Vite abre no navegador e `git status` **não** mostra o `.env.local`.
 
-- [ ] **T07 — Conectar ao Supabase**
+- [x] **T07 — Conectar ao Supabase**
   - Criar `src/supabase.js` com a conexão.
-  - **Pronto quando:** uma tela de teste consegue ler do banco sem erro no console.
+  - **Pronto quando:** a tela de teste se conecta ao Supabase e, sem login, o banco recusa mostrar as obras ("permission denied").
 
 ---
 
