@@ -1,25 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import Login from './telas/Login'
-
-function Inicio() {
-  const [obras, setObras] = useState([])
-
-  useEffect(() => {
-    supabase.from('obras').select('id, nome').order('nome')
-      .then(({ data }) => setObras(data || []))
-  }, [])
-
-  return (
-    <div style={{ padding: 40, fontFamily: 'Arial' }}>
-      <button onClick={() => supabase.auth.signOut()}>Sair</button>
-      <h1>Minhas obras</h1>
-      {obras.length === 0 ? <p>Nenhuma obra cadastrada</p> : (
-        <ul>{obras.map((obra) => <li key={obra.id}>{obra.nome}</li>)}</ul>
-      )}
-    </div>
-  )
-}
+import Obras from './telas/Obras'
 
 function App() {
   const [sessao, setSessao] = useState(null)
@@ -38,7 +20,13 @@ function App() {
 
   if (carregando) return <p style={{ padding: 40 }}>Carregando...</p>
   if (!sessao) return <Login />
-  return <Inicio />
+
+  return (
+    <div style={{ padding: 40, fontFamily: 'Arial', textAlign: 'left' }}>
+      <button onClick={() => supabase.auth.signOut()}>Sair</button>
+      <Obras />
+    </div>
+  )
 }
 
 export default App

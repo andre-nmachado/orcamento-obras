@@ -68,7 +68,7 @@
 
 ## Fase 5 — Obras e orçamentos (estrutura)
 
-- [ ] **T09 — Tela "Minhas obras": listar e cadastrar**
+- [x] **T09 — Tela "Minhas obras": listar e cadastrar**
   - **Pronto quando:** CA-2.1, CA-2.2 e CA-1.3 passam.
 
 - [ ] **T10 — Editar obra**
