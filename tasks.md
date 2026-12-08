@@ -61,7 +61,7 @@
 
 ## Fase 4 — Login (a portaria)
 
-- [ ] **T08 — Tela de login e botão sair**
+- [x] **T08 — Tela de login e botão sair**
   - **Pronto quando:** CA-1.1 e CA-1.2 passam.
 
 ---
