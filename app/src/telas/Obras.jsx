@@ -8,6 +8,10 @@ function Obras() {
   const [erro, setErro] = useState('')
   const [versao, setVersao] = useState(0)
 
+  const [editandoId, setEditandoId] = useState(null)
+  const [editNome, setEditNome] = useState('')
+  const [editEndereco, setEditEndereco] = useState('')
+
   useEffect(() => {
     async function carregar() {
       const { data, error } = await supabase
@@ -33,16 +37,52 @@ function Obras() {
     setVersao(versao + 1)
   }
 
+  function iniciarEdicao(obra) {
+    setErro('')
+    setEditandoId(obra.id)
+    setEditNome(obra.nome)
+    setEditEndereco(obra.endereco)
+  }
+
+  async function salvarEdicao() {
+    setErro('')
+    if (editNome.trim() === '') { setErro('Informe o nome da obra'); return }
+    if (editEndereco.trim() === '') { setErro('Informe o endereço da obra'); return }
+
+    const { error } = await supabase
+      .from('obras')
+      .update({ nome: editNome.trim(), endereco: editEndereco.trim() })
+      .eq('id', editandoId)
+    if (error) { setErro('Erro ao salvar: ' + error.message); return }
+
+    setEditandoId(null)
+    setVersao(versao + 1)
+  }
+
   return (
     <div>
       <h1>Minhas obras</h1>
+      {erro && <p style={{ color: 'red' }}>{erro}</p>}
 
       {obras.length === 0 ? <p>Nenhuma obra cadastrada</p> : (
         <table border="1" cellPadding="8" style={{ borderCollapse: 'collapse' }}>
-          <thead><tr><th>Nome</th><th>Endereço</th></tr></thead>
+          <thead><tr><th>Nome</th><th>Endereço</th><th></th></tr></thead>
           <tbody>
-            {obras.map((obra) => (
-              <tr key={obra.id}><td>{obra.nome}</td><td>{obra.endereco}</td></tr>
+            {obras.map((obra) => editandoId === obra.id ? (
+              <tr key={obra.id}>
+                <td><input value={editNome} onChange={(e) => setEditNome(e.target.value)} /></td>
+                <td><input value={editEndereco} onChange={(e) => setEditEndereco(e.target.value)} /></td>
+                <td>
+                  <button onClick={salvarEdicao}>Salvar</button>{' '}
+                  <button onClick={() => { setEditandoId(null); setErro('') }}>Cancelar</button>
+                </td>
+              </tr>
+            ) : (
+              <tr key={obra.id}>
+                <td>{obra.nome}</td>
+                <td>{obra.endereco}</td>
+                <td><button onClick={() => iniciarEdicao(obra)}>Editar</button></td>
+              </tr>
             ))}
           </tbody>
         </table>
@@ -56,7 +96,6 @@ function Obras() {
         <input value={endereco} onChange={(e) => setEndereco(e.target.value)} style={{ width: 300, padding: 6 }} />
         <br />
         <button type="submit" style={{ marginTop: 15, padding: '8px 16px' }}>Cadastrar obra</button>
-        {erro && <p style={{ color: 'red' }}>{erro}</p>}
       </form>
     </div>
   )
