@@ -8,6 +8,9 @@ function Obra({ obra, aoVoltar }) {
   const [erro, setErro] = useState('')
   const [versao, setVersao] = useState(0)
 
+  const [editandoId, setEditandoId] = useState(null)
+  const [editNome, setEditNome] = useState('')
+
   useEffect(() => {
     async function carregar() {
       const { data, error } = await supabase
@@ -34,6 +37,31 @@ function Obra({ obra, aoVoltar }) {
     setVersao(versao + 1)
   }
 
+  function iniciarEdicao(orc) {
+    setErro('')
+    setEditandoId(orc.id)
+    setEditNome(orc.nome)
+  }
+
+  function cancelarEdicao() {
+    setEditandoId(null)
+    setErro('')
+  }
+
+  async function salvarEdicao() {
+    setErro('')
+    if (editNome.trim() === '') { setErro('Informe o nome do orçamento'); return }
+
+    const { error } = await supabase
+      .from('orcamentos')
+      .update({ nome: editNome.trim() })
+      .eq('id', editandoId)
+    if (error) { setErro('Erro ao salvar: ' + error.message); return }
+
+    setEditandoId(null)
+    setVersao(versao + 1)
+  }
+
   return (
     <div>
       <button onClick={aoVoltar}>← Voltar para minhas obras</button>
@@ -44,12 +72,22 @@ function Obra({ obra, aoVoltar }) {
       <h2>Orçamentos</h2>
       {orcamentos.length === 0 ? <p>Nenhum orçamento cadastrado</p> : (
         <table border="1" cellPadding="8" style={{ borderCollapse: 'collapse' }}>
-          <thead><tr><th>Orçamento</th><th>Total</th></tr></thead>
+          <thead><tr><th>Orçamento</th><th>Total</th><th></th></tr></thead>
           <tbody>
-            {orcamentos.map((orc) => (
+            {orcamentos.map((orc) => editandoId === orc.id ? (
+              <tr key={orc.id}>
+                <td><input value={editNome} onChange={(e) => setEditNome(e.target.value)} /></td>
+                <td style={{ textAlign: 'right' }}>{formatarMoeda(orc.total)}</td>
+                <td>
+                  <button onClick={salvarEdicao}>Salvar</button>{' '}
+                  <button onClick={cancelarEdicao}>Cancelar</button>
+                </td>
+              </tr>
+            ) : (
               <tr key={orc.id}>
                 <td>{orc.nome}</td>
                 <td style={{ textAlign: 'right' }}>{formatarMoeda(orc.total)}</td>
+                <td><button onClick={() => iniciarEdicao(orc)}>Editar</button></td>
               </tr>
             ))}
           </tbody>
