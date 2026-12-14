@@ -1,6 +1,6 @@
 # Plano técnico — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 0.1 · **Baseado em:** `spec.md` v0.4
+> **Versão:** 0.1 · **Baseado em:** `spec.md` v0.5
 >
 > Este documento define **como** o sistema será construído. O **que** ele faz está no `spec.md`. Em caso de conflito, o `spec.md` prevalece, e este plano deve ser corrigido.
 
@@ -69,7 +69,7 @@ Todas as tabelas têm `id` (chave primária, gerada automaticamente) e `criado_e
 | descricao | text | obrigatório, não vazio |
 | unidade | text | obrigatório, não vazio |
 | quantidade | numeric | obrigatório, `CHECK (quantidade > 0)` (RN-09) |
-| preco_unitario | numeric | obrigatório, `CHECK (preco_unitario > 0)` (RN-09) |
+| preco_unitario | numeric | obrigatório, `CHECK (preco_unitario > 0)` e `CHECK (preco_unitario = round(preco_unitario, 2))` (RN-09, RN-18) |
 | memoria_calculo | text | opcional |
 
 **Tipos numéricos:** quantidade e preço usam `numeric` (decimal exato), **nunca** `float`/`real`. Isso evita erros de arredondamento do computador.
@@ -114,7 +114,7 @@ Todas as tabelas têm `id` (chave primária, gerada automaticamente) e `criado_e
 | **Obra** | lista de orçamentos com total; criar e editar orçamento; mensagem de lista vazia | CA-3.x, CA-6.1, CA-6.3 |
 | **Orçamento** | **tabela com cara de planilha orçamentária** (layout da seção 5.1 do spec): etapas em linhas de destaque com subtotal, itens numerados com total, linha final de TOTAL; criar, editar e excluir etapa e item por formulário | CA-3B.x, CA-4.x, CA-5.x, CA-6.2, CA-6.4 |
 
-- Valores exibidos no formato brasileiro, `R$ 1.250,00` (RN-11).
+- Valores exibidos no formato brasileiro, `R$ 1.250,00` (RN-11); quantidade com todas as casas decimais informadas (RN-17).
 - Mensagens de erro exatamente como escritas nos critérios de aceitação.
 
 ---

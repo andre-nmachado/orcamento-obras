@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 0.4 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 0.5 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -99,8 +99,8 @@ Campos marcados com **\*** são obrigatórios.
 | código | texto; **opcional** (itens de cotação podem não ter código) |
 | descrição\* | texto |
 | unidade\* | ex.: m², m³, un |
-| quantidade\* | número maior que zero |
-| preço unitário\* | número maior que zero, em R$ |
+| quantidade\* | número maior que zero; pode ter várias casas decimais (ex.: 0,112345) |
+| preço unitário\* | número maior que zero, em R$, com **no máximo 2 casas decimais** |
 | memória de cálculo | texto livre; opcional |
 | etapa\* | etapa à qual pertence |
 | número | **calculado** pela ordem de cadastro (não digitado) |
@@ -121,7 +121,9 @@ O orçamento é exibido como uma **planilha orçamentária**, com estas colunas,
 - Cada **etapa** é uma linha em **negrito**, com o número, o nome em **MAIÚSCULAS** e o subtotal na coluna Total.
 - Os **itens** aparecem logo abaixo da sua etapa.
 - A última linha mostra o **TOTAL** do orçamento, em negrito.
-- Quantidade, preço unitário e total são exibidos com **2 casas decimais** no formato brasileiro.
+- **Quantidade** é exibida com **todas as casas decimais informadas**, com no mínimo 2 (ex.: 500,00; 0,125; 0,112345), para que qualquer pessoa consiga refazer a conta com o que está na tela.
+- **Preço unitário** e **total** são exibidos com **2 casas decimais**.
+- Tudo no formato brasileiro.
 - A **memória de cálculo** não é uma coluna: aparece ao abrir o item.
 - Fora do escopo: digitar direto nas células, copiar/colar do Excel e arrastar linhas (versão 2).
 
@@ -145,6 +147,8 @@ O orçamento é exibido como uma **planilha orçamentária**, com estas colunas,
 - **RN-14** — Obras e orçamentos não podem ser excluídos pelo sistema no MVP; a exclusão é feita apenas pelo administrador, diretamente no banco de dados.
 - **RN-15** — A tela do orçamento tem **aparência de planilha orçamentária**, conforme o layout da seção 5.1. Criar e editar etapas e itens é feito por formulário (não se digita direto nas células).
 - **RN-16** — A data-base do item deve estar no formato **MM/AAAA**, com mês de 01 a 12 (ex.: 10/2026). Outros formatos ("out/2026", "10/26") são recusados.
+- **RN-17** — A quantidade é exibida com todas as casas decimais informadas (mínimo 2), para que a conta quantidade × preço unitário possa ser conferida com os valores da tela.
+- **RN-18** — O preço unitário tem no máximo 2 casas decimais, como nas tabelas referenciais (SINAPI, ORSE, GOINFRA). Valores com mais casas (ex.: 2,505) são recusados.
 
 ---
 
@@ -262,8 +266,18 @@ então o total do item aparece como R$ 1,01 (e não R$ 1,00).
 
 **CA-5.5 — subtotal soma valores arredondados**
 Dado uma etapa vazia,
-quando o André adiciona três itens, cada um com quantidade 1 e preço unitário R$ 0,333,
-então cada item aparece com total de R$ 0,33 e o subtotal da etapa é R$ 0,99.
+quando o André adiciona três itens, cada um com quantidade 0,333 e preço unitário R$ 1,00,
+então cada item aparece com quantidade 0,333 e total de R$ 0,33, e o subtotal da etapa é R$ 0,99.
+
+**CA-5.6 — preço com mais de 2 casas**
+Dado um orçamento com uma etapa,
+quando o André tenta adicionar um item com preço unitário 2,505,
+então o sistema mostra "O preço unitário deve ter no máximo 2 casas decimais" e o item não é salvo.
+
+**CA-5.7 — quantidade com muitas casas decimais**
+Dado um orçamento com uma etapa vazia,
+quando o André adiciona um item com quantidade 0,112345 e preço unitário R$ 1.250.000,00,
+então o item aparece com quantidade 0,112345 e total de R$ 140.431,25.
 
 ### 6. Consulta
 **CA-6.1 — lista de orçamentos da obra**

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
-import { formatarNumero } from '../formatar'
+import { formatarNumero, formatarQuantidade } from '../formatar'
 
 const celula = { border: '1px solid #bbb', padding: '6px 8px' }
 const numero = { ...celula, textAlign: 'right' }
@@ -81,7 +81,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                   <td style={celula}>{item.data_base}</td>
                   <td style={celula}>{item.descricao}</td>
                   <td style={celula}>{item.unidade}</td>
-                  <td style={numero}>{formatarNumero(item.quantidade)}</td>
+                  <td style={numero}>{formatarQuantidade(item.quantidade)}</td>
                   <td style={numero}>{formatarNumero(item.preco_unitario)}</td>
                   <td style={numero}>{formatarNumero(item.total)}</td>
                 </tr>

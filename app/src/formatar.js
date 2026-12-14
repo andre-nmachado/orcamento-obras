@@ -4,3 +4,6 @@ export function formatarMoeda(valor) {
 export function formatarNumero(valor) {
   return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
+export function formatarQuantidade(valor) {
+  return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 10 })
+}
