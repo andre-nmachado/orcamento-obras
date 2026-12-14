@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { formatarMoeda } from '../formatar'
 
-function Obra({ obra, aoVoltar }) {
+function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
   const [orcamentos, setOrcamentos] = useState([])
   const [nome, setNome] = useState('')
   const [erro, setErro] = useState('')
@@ -87,7 +87,10 @@ function Obra({ obra, aoVoltar }) {
               <tr key={orc.id}>
                 <td>{orc.nome}</td>
                 <td style={{ textAlign: 'right' }}>{formatarMoeda(orc.total)}</td>
-                <td><button onClick={() => iniciarEdicao(orc)}>Editar</button></td>
+                <td>
+                  <button onClick={() => iniciarEdicao(orc)}>Editar</button>{' '}
+                  <button onClick={() => aoAbrirOrcamento(orc)}>Abrir</button>
+                </td>
               </tr>
             ))}
           </tbody>

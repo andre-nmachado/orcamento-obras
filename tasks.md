@@ -71,13 +71,13 @@
 - [x] **T09 — Tela "Minhas obras": listar e cadastrar**
   - **Pronto quando:** CA-2.1, CA-2.2 e CA-1.3 passam.
 
-- [ ] **T10 — Editar obra**
+- [x] **T10 — Editar obra**
   - **Pronto quando:** alterar o nome de uma obra reflete na lista (RN-13).
 
-- [ ] **T11 — Tela "Obra": listar e criar orçamentos**
+- [x] **T11 — Tela "Obra": listar e criar orçamentos**
   - **Pronto quando:** CA-3.1, CA-3.2, CA-6.1 e CA-6.3 passam.
 
-- [ ] **T12 — Editar orçamento**
+- [x] **T12 — Editar orçamento**
   - **Pronto quando:** alterar o nome de um orçamento reflete na lista (RN-13).
 
 ---
