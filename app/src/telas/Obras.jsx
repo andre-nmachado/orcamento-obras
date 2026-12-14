@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 
-function Obras() {
+function Obras({ aoAbrir }) {
   const [obras, setObras] = useState([])
   const [nome, setNome] = useState('')
   const [endereco, setEndereco] = useState('')
@@ -81,7 +81,10 @@ function Obras() {
               <tr key={obra.id}>
                 <td>{obra.nome}</td>
                 <td>{obra.endereco}</td>
-                <td><button onClick={() => iniciarEdicao(obra)}>Editar</button></td>
+                <td>
+                  <button onClick={() => iniciarEdicao(obra)}>Editar</button>{' '}
+                  <button onClick={() => aoAbrir(obra)}>Abrir</button>
+                </td>
               </tr>
             ))}
           </tbody>
