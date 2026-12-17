@@ -104,7 +104,7 @@
 
 ## Fase 7 — Publicação (entrega da obra)
 
-- [ ] **T18 — Publicar na Vercel**
+- [x] **T18 — Publicar na Vercel**
   - Conectar o repositório e cadastrar as variáveis do Supabase no painel da Vercel.
   - **Pronto quando:** o sistema abre pelo endereço público e o login funciona.
 
