@@ -108,7 +108,7 @@
   - Conectar o repositório e cadastrar as variáveis do Supabase no painel da Vercel.
   - **Pronto quando:** o sistema abre pelo endereço público e o login funciona.
 
-- [ ] **T19 — README em inglês**
+- [x] **T19 — README em inglês**
   - O que é o sistema, como rodar localmente e link para a versão publicada.
   - **Pronto quando:** outra pessoa consegue entender o projeto só lendo o README.
 

@@ -62,6 +62,7 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 - Cronograma físico-financeiro, curva S e curva ABC (Pareto)
 - Controle de saldo e de gastos da obra
 - Exibir todos os erros de um formulário de uma só vez
+- Busca/filtro de obras e orçamentos (lupa)
 
 ---
 
