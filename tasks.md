@@ -116,7 +116,7 @@
 
 ## Fase 8 — Recebimento definitivo
 
-- [ ] **T20 — Vistoria final**
+- [x] **T20 — Vistoria final**
   - Na versão **publicada**, testar **todos** os critérios de aceitação do `spec.md`, com os usuários André e Maria.
   - **Pronto quando:** todos os CAs passam. Qualquer falha vira uma nova tarefa, que é corrigida e testada de novo.
 
