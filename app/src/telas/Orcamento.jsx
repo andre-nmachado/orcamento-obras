@@ -31,6 +31,20 @@ function validarItem(item) {
   return ''
 }
 
+function dadosParaGravar(item) {
+  return {
+    etapa_id: Number(item.etapa_id),
+    fonte: item.fonte.trim(),
+    data_base: item.data_base.trim(),
+    codigo: item.codigo.trim() || null,
+    descricao: item.descricao.trim(),
+    unidade: item.unidade.trim(),
+    quantidade: item.quantidade,
+    preco_unitario: item.preco_unitario,
+    memoria_calculo: item.memoria_calculo.trim() || null,
+  }
+}
+
 function Orcamento({ orcamento, obra, aoVoltar }) {
   const [etapas, setEtapas] = useState([])
   const [itens, setItens] = useState([])
@@ -43,6 +57,8 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [editNomeEtapa, setEditNomeEtapa] = useState('')
 
   const [novoItem, setNovoItem] = useState(ITEM_VAZIO)
+  const [itemAbertoId, setItemAbertoId] = useState(null)
+  const [editandoItem, setEditandoItem] = useState(null)
 
   useEffect(() => {
     async function carregar() {
@@ -52,7 +68,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           .eq('orcamento_id', orcamento.id)
           .order('numero'),
         supabase.from('itens_calculados')
-          .select('id, etapa_id, numero, fonte, codigo, data_base, descricao, unidade, quantidade, preco_unitario, total')
+          .select('id, etapa_id, numero, fonte, codigo, data_base, descricao, unidade, quantidade, preco_unitario, memoria_calculo, total')
           .eq('orcamento_id', orcamento.id)
           .order('numero_etapa').order('numero_item'),
         supabase.from('orcamentos_calculados')
@@ -114,31 +130,64 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     setVersao(versao + 1)
   }
 
-  // ---------- Itens (T15) ----------
+  // ---------- Itens (T15 e T16) ----------
   function alterarCampoItem(e) {
     setNovoItem({ ...novoItem, [e.target.name]: e.target.value })
   }
 
-  async function adicionarItem(evento) {
+  function abrirOuFecharItem(item) {
+    setItemAbertoId(itemAbertoId === item.id ? null : item.id)
+  }
+
+  function iniciarEdicaoItem(item) {
+    setErro('')
+    setEditandoItem(item)
+    setNovoItem({
+      etapa_id: String(item.etapa_id),
+      fonte: item.fonte,
+      data_base: item.data_base,
+      codigo: item.codigo || '',
+      descricao: item.descricao,
+      unidade: item.unidade,
+      quantidade: String(item.quantidade),
+      preco_unitario: String(item.preco_unitario),
+      memoria_calculo: item.memoria_calculo || '',
+    })
+    document.getElementById('form-item').scrollIntoView({ behavior: 'smooth' })
+  }
+
+  function cancelarEdicaoItem() {
+    setEditandoItem(null)
+    setNovoItem(ITEM_VAZIO)
+    setErro('')
+  }
+
+  async function salvarItem(evento) {
     evento.preventDefault()
     setErro('')
     const problema = validarItem(novoItem)
     if (problema) { setErro(problema); return }
 
-    const { error } = await supabase.from('itens').insert({
-      etapa_id: Number(novoItem.etapa_id),
-      fonte: novoItem.fonte.trim(),
-      data_base: novoItem.data_base.trim(),
-      codigo: novoItem.codigo.trim() || null,
-      descricao: novoItem.descricao.trim(),
-      unidade: novoItem.unidade.trim(),
-      quantidade: novoItem.quantidade,
-      preco_unitario: novoItem.preco_unitario,
-      memoria_calculo: novoItem.memoria_calculo.trim() || null,
-    })
-    if (error) { setErro('Erro ao adicionar item: ' + error.message); return }
+    const dados = dadosParaGravar(novoItem)
+    const { error } = editandoItem
+      ? await supabase.from('itens').update(dados).eq('id', editandoItem.id)
+      : await supabase.from('itens').insert(dados)
+    if (error) { setErro('Erro ao salvar item: ' + error.message); return }
 
+    setEditandoItem(null)
     setNovoItem({ ...ITEM_VAZIO, etapa_id: novoItem.etapa_id })
+    setVersao(versao + 1)
+  }
+
+  async function excluirItem(item) {
+    setErro('')
+    if (!window.confirm(`Excluir o item ${item.numero} - ${item.descricao}?`)) return
+
+    const { error } = await supabase.from('itens').delete().eq('id', item.id)
+    if (error) { setErro('Erro ao excluir item: ' + error.message); return }
+
+    if (editandoItem && editandoItem.id === item.id) cancelarEdicaoItem()
+    setItemAbertoId(null)
     setVersao(versao + 1)
   }
 
@@ -196,17 +245,31 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
               </tr>
 
               {itens.filter((item) => item.etapa_id === etapa.id).map((item) => (
-                <tr key={item.id}>
-                  <td style={celula}>{item.numero}</td>
-                  <td style={celula}>{item.fonte}</td>
-                  <td style={celula}>{item.codigo}</td>
-                  <td style={celula}>{item.data_base}</td>
-                  <td style={celula}>{item.descricao}</td>
-                  <td style={celula}>{item.unidade}</td>
-                  <td style={numero}>{formatarQuantidade(item.quantidade)}</td>
-                  <td style={numero}>{formatarNumero(item.preco_unitario)}</td>
-                  <td style={numero}>{formatarNumero(item.total)}</td>
-                </tr>
+                <Fragment key={item.id}>
+                  <tr onClick={() => abrirOuFecharItem(item)}
+                      style={{ cursor: 'pointer', background: itemAbertoId === item.id ? '#fffbe6' : 'white' }}>
+                    <td style={celula}>{item.numero}</td>
+                    <td style={celula}>{item.fonte}</td>
+                    <td style={celula}>{item.codigo}</td>
+                    <td style={celula}>{item.data_base}</td>
+                    <td style={celula}>{item.descricao}</td>
+                    <td style={celula}>{item.unidade}</td>
+                    <td style={numero}>{formatarQuantidade(item.quantidade)}</td>
+                    <td style={numero}>{formatarNumero(item.preco_unitario)}</td>
+                    <td style={numero}>{formatarNumero(item.total)}</td>
+                  </tr>
+                  {itemAbertoId === item.id && (
+                    <tr style={{ background: '#fffbe6' }}>
+                      <td style={celula} colSpan={9}>
+                        <b>Memória de cálculo:</b> {item.memoria_calculo || '(não informada)'}
+                        <div style={{ marginTop: 8 }}>
+                          <button onClick={() => iniciarEdicaoItem(item)}>Editar</button>{' '}
+                          <button onClick={() => excluirItem(item)}>Excluir</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </Fragment>
           ))}
@@ -226,11 +289,12 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       </form>
 
       {etapas.length > 0 && (
-        <form onSubmit={adicionarItem} style={{ marginTop: 30, maxWidth: 520 }}>
-          <p><b>Novo item</b></p>
+        <form id="form-item" onSubmit={salvarItem} style={{ marginTop: 30, maxWidth: 520 }}>
+          <p><b>{editandoItem ? `Editando item ${editandoItem.numero}` : 'Novo item'}</b></p>
 
           <p>Etapa</p>
-          <select name="etapa_id" value={novoItem.etapa_id} onChange={alterarCampoItem}>
+          <select name="etapa_id" value={novoItem.etapa_id} onChange={alterarCampoItem}
+                  disabled={editandoItem !== null}>
             <option value="">Selecione...</option>
             {etapas.map((etapa) => (
               <option key={etapa.id} value={etapa.id}>{etapa.numero}. {etapa.nome}</option>
@@ -262,7 +326,10 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           <textarea name="memoria_calculo" value={novoItem.memoria_calculo} onChange={alterarCampoItem} rows={3} style={{ width: '100%' }} />
 
           <br />
-          <button type="submit" style={{ marginTop: 10 }}>Adicionar item</button>
+          <button type="submit" style={{ marginTop: 10 }}>
+            {editandoItem ? 'Salvar alterações' : 'Adicionar item'}
+          </button>{' '}
+          {editandoItem && <button type="button" onClick={cancelarEdicaoItem}>Cancelar</button>}
         </form>
       )}
     </div>
