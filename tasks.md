@@ -84,20 +84,20 @@
 
 ## Fase 6 — Tela do orçamento (acabamento)
 
-- [ ] **T13 — Exibir o orçamento como planilha** (só leitura)
+- [x] **T13 — Exibir o orçamento como planilha** (só leitura)
   - Layout do `spec.md`, seção 5.1, lendo das views.
   - **Pronto quando:** CA-6.2 e CA-6.4 passam, com valores no formato R$ 1.250,00 (RN-11, RN-15).
 
-- [ ] **T14 — Criar, editar e excluir etapas**
+- [x] **T14 — Criar, editar e excluir etapas**
   - **Pronto quando:** CA-3B.1 e CA-3B.2 passam.
 
-- [ ] **T15 — Adicionar item**
+- [x] **T15 — Adicionar item**
   - **Pronto quando:** CA-4.1, CA-4.2, CA-4.5, CA-5.1 e CA-5.3 passam.
 
-- [ ] **T16 — Editar e excluir item**
+- [x] **T16 — Editar e excluir item**
   - **Pronto quando:** CA-4.3 e CA-4.4 passam.
 
-- [ ] **T17 — Conferir os cálculos pela tela**
+- [x] **T17 — Conferir os cálculos pela tela**
   - **Pronto quando:** CA-5.2, CA-5.4 e CA-5.5 passam **na tela** (e não só no banco).
 
 ---
