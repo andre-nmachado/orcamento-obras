@@ -131,3 +131,7 @@
 - [x] **T22 — BDI do orçamento**
   - Campo BDI no orçamento (banco), preço unitário c/ BDI e total c/ BDI nas views, e campo "Alterar BDI" na tela (RN-20).
   - **Pronto quando:** CA-8.1 a CA-8.5 passam, e CA-5.4, CA-5.5, CA-5.6 e CA-5.7 continuam passando com BDI de 0%.
+
+- [x] **T23 — Corrigir o schema.sql**
+  - Reconstruir a parte cortada da tabela itens, a RLS e a RN-18, conferindo com o banco real.
+  - **Pronto quando:** o schema.sql, rodado num banco vazio, gera as mesmas regras do levantamento do Supabase.

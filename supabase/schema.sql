@@ -1,3 +1,7 @@
+-- schema.sql — banco do Sistema de Orçamento de Obras ("as built")
+-- Conferido com o banco real do Supabase em 18/12/2026.
+-- Para reconstruir o banco do zero, rode este arquivo inteiro, de cima para baixo, no SQL Editor.
+
 -- T03: tabelas do sistema de orçamento (plan.md, seção 3.1)
 
 create table public.obras (
@@ -25,9 +29,24 @@ create table public.etapas (
 create table public.itens (
   id               bigint generated always as identity primary key,
   etapa_id         bigint not null references public.etapas(id) on delete restrict,
-  fonte            text
+  fonte            text not null check (btrim(fonte) <> ''),
+  data_base        text not null check (data_base ~ '^(0[1-9]|1[0-2])/[0-9]{4}$'),
+  codigo           text,
+  descricao        text not null check (btrim(descricao) <> ''),
+  unidade          text not null check (btrim(unidade) <> ''),
+  quantidade       numeric not null check (quantidade > 0),
+  preco_unitario   numeric not null check (preco_unitario > 0),
+  memoria_calculo  text,
+  criado_em        timestamptz not null default now()
+);
 
-  -- T04: views de cálculo (plan.md, seção 3.2)
+-- Liga a proteção por usuário (RLS) nas 4 tabelas. As regras de acesso estão na T05.
+alter table public.obras      enable row level security;
+alter table public.orcamentos enable row level security;
+alter table public.etapas     enable row level security;
+alter table public.itens      enable row level security;
+
+-- T04: views de cálculo (plan.md, seção 3.2)
 
 -- Itens: número (1.1, 1.2...) e total arredondado
 create view public.itens_calculados with (security_invoker = true) as
@@ -118,7 +137,11 @@ create policy "itens_tudo" on public.itens for all to authenticated
 -- T05 (correção): permissões gerais (GRANT) para usuários logados
 grant select, insert, update         on public.obras, public.orcamentos to authenticated;
 grant select, insert, update, delete on public.etapas, public.itens    to authenticated;
-grant select on public.itens_calculados, public.etapas_calculadas, public.orcamentos_calculados to authenticated; 
+grant select on public.itens_calculados, public.etapas_calculadas, public.orcamentos_calculados to authenticated;
+
+-- RN-18: preço unitário com no máximo 2 casas decimais
+alter table public.itens
+  add constraint itens_preco_duas_casas check (preco_unitario = round(preco_unitario, 2));
 
 -- T22: BDI por orçamento (RN-20)
 
