@@ -124,6 +124,10 @@
 
 ## Fase 9 — Versão 2 (melhorias)
 
-- [ ] **T21 — Botão "+ Adicionar" com janela**
+- [x] **T21 — Botão "+ Adicionar" com janela**
   - Trocar os formulários fixos de etapa e serviço por um botão com menu e janela (RN-19).
   - **Pronto quando:** CA-7.1 a CA-7.8 passam, e CA-3B.1, CA-4.1, CA-4.3 e CA-5.6 continuam passando.
+
+- [x] **T22 — BDI do orçamento**
+  - Campo BDI no orçamento (banco), preço unitário c/ BDI e total c/ BDI nas views, e campo "Alterar BDI" na tela (RN-20).
+  - **Pronto quando:** CA-8.1 a CA-8.5 passam, e CA-5.4, CA-5.5, CA-5.6 e CA-5.7 continuam passando com BDI de 0%.

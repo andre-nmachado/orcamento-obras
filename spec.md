@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 0.6 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 0.7 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -51,7 +51,7 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 - Importação automática de tabelas SINAPI, ORSE e GOINFRA
 - Cadastro próprio de serviços para reutilização
 - Composições de custo (serviço com insumos e coeficientes)
-- BDI (simples ou diferenciado)
+- BDI diferenciado (ex.: um BDI para serviços e outro para equipamentos/materiais)
 - Cadastro público de usuários (no MVP, o administrador cria as contas)
 - Perfis de usuário (ex.: usuário master), permissões e compartilhamento de obras
 - Exclusão de obras e orçamentos pelo sistema
@@ -83,6 +83,7 @@ Campos marcados com **\*** são obrigatórios.
 |---|---|
 | nome\* | ex.: "R00" |
 | obra\* | obra à qual pertence |
+| BDI\* | em %, com no máximo 2 casas decimais; começa em 0% *(v0.7)* |
 | data de criação | preenchida pelo sistema |
 
 ### Etapa
@@ -112,18 +113,21 @@ Campos marcados com **\*** são obrigatórios.
 
 O orçamento é exibido como uma **planilha orçamentária**, com estas colunas, nesta ordem:
 
-| Item | Fonte | Código | Data-base | Descrição | Unid. | Quant. | Preço unit. (R$) | Total (R$) |
-|---|---|---|---|---|---|---|---|---|
-| **1** | | | | **SERVIÇOS PRELIMINARES** | | | | **2.050,00** |
-| 1.1 | SINAPI | 89526 | 10/2026 | Limpeza de calçada | m² | 500,00 | 2,50 | 1.250,00 |
-| 1.2 | Cotação | | 11/2026 | Placa de obra | un | 1,00 | 800,00 | 800,00 |
-| | | | | | | | **TOTAL** | **2.050,00** |
+Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
+
+| Item | Fonte | Código | Data-base | Descrição | Unid. | Quant. | Preço unit. (R$) | Preço unit. c/ BDI (R$) | Total c/ BDI (R$) |
+|---|---|---|---|---|---|---|---|---|---|
+| **1** | | | | **SERVIÇOS PRELIMINARES** | | | | | **2.565,00** |
+| 1.1 | SINAPI | 89526 | 10/2026 | Limpeza de calçada | m² | 500,00 | 2,50 | 3,13 | 1.565,00 |
+| 1.2 | Cotação | | 11/2026 | Placa de obra | un | 1,00 | 800,00 | 1.000,00 | 1.000,00 |
+| | | | | | | | | **TOTAL c/ BDI** | **2.565,00** |
 
 - Cada **etapa** é uma linha em **negrito**, com o número, o nome em **MAIÚSCULAS** e o subtotal na coluna Total.
 - Os **itens** aparecem logo abaixo da sua etapa.
 - A última linha mostra o **TOTAL** do orçamento, em negrito.
 - **Quantidade** é exibida com **todas as casas decimais informadas**, com no mínimo 2 (ex.: 500,00; 0,125; 0,112345), para que qualquer pessoa consiga refazer a conta com o que está na tela.
-- **Preço unitário** e **total** são exibidos com **2 casas decimais**.
+- **Preço unitário**, **preço unitário c/ BDI** e **total c/ BDI** são exibidos com **2 casas decimais**.
+- O **total sem BDI** não é exibido *(v0.7)*.
 - Tudo no formato brasileiro.
 - A **memória de cálculo** não é uma coluna: aparece ao abrir o item.
 - Acima da planilha, à **direita**, fica o botão **"+ Adicionar"** (RN-19).
@@ -139,7 +143,7 @@ O orçamento é exibido como uma **planilha orçamentária**, com estas colunas,
 - **RN-04** — O orçamento é organizado em etapas, e cada item pertence a uma única etapa.
 - **RN-05** — Há apenas um nível de agrupamento: etapa → itens. Não existem sub-etapas.
 - **RN-06** — A numeração de etapas (1, 2, 3…) e de itens (1.1, 1.2…) é automática, segue a ordem de cadastro e é refeita quando uma etapa ou item é excluído, sem deixar buracos.
-- **RN-07** — Total do item = **ARRED(quantidade × preço unitário; 2)**, isto é, arredondado para 2 casas decimais com o mesmo resultado da função ARRED do Excel (meio para cima, sem erros de ponto flutuante). Subtotal da etapa = soma dos totais dos itens **já arredondados**. Total do orçamento = soma dos subtotais das etapas. Esses valores são **calculados, nunca gravados**.
+- **RN-07** — *(atualizada na v0.7, ver RN-20)* Total do item = **ARRED(quantidade × preço unitário c/ BDI; 2)**, isto é, arredondado para 2 casas decimais com o mesmo resultado da função ARRED do Excel (meio para cima, sem erros de ponto flutuante). Subtotal da etapa = soma dos totais dos itens **já arredondados**. Total do orçamento = soma dos subtotais das etapas. Esses valores são **calculados, nunca gravados**. Com BDI de 0%, o resultado é o mesmo da versão anterior.
 - **RN-08** — Uma etapa que tenha itens não pode ser excluída.
 - **RN-09** — Quantidade e preço unitário devem ser maiores que zero.
 - **RN-10** — Cada usuário vê e altera somente os próprios dados. Esta regra e todas as validações acima devem ser garantidas **no backend/banco de dados**, e não apenas na tela.
@@ -152,6 +156,7 @@ O orçamento é exibido como uma **planilha orçamentária**, com estas colunas,
 - **RN-17** — A quantidade é exibida com todas as casas decimais informadas (mínimo 2), para que a conta quantidade × preço unitário possa ser conferida com os valores da tela.
 - **RN-18** — O preço unitário tem no máximo 2 casas decimais, como nas tabelas referenciais (SINAPI, ORSE, GOINFRA). Valores com mais casas (ex.: 2,505) são recusados.
 - **RN-19** — *(v0.6)* Na tela do orçamento, os formulários de etapa e de serviço ficam **ocultos**. Um botão **"+ Adicionar"**, acima da planilha, à direita, abre um menu com duas opções: **"Etapa"** e **"Serviço"**. A opção escolhida abre o formulário numa **janela por cima da planilha**. A janela **fecha** ao salvar ou ao clicar em "Cancelar". A opção "Serviço" só fica disponível se o orçamento tiver ao menos uma etapa (RN-04). Editar um serviço abre a mesma janela, já preenchida.
+- **RN-20** — *(v0.7)* Cada orçamento tem **um único BDI**, em %, informado e alterado pelo usuário no cabeçalho do orçamento, com no máximo **2 casas decimais** e **maior ou igual a 0**; orçamentos novos ou antigos começam com 0%. **Preço unitário c/ BDI = ARRED(preço unitário × (1 + BDI/100); 2)** e **total do item = ARRED(quantidade × preço unitário c/ BDI; 2)**. Os subtotais e o total do orçamento somam esses totais. Alterar o BDI recalcula tudo na hora. O BDI é validado também no banco (RN-10).
 
 ---
 
@@ -296,7 +301,7 @@ então ele vê a etapa "1. Serviços Preliminares" com subtotal de R$ 1.250,00 e
 **CA-6.4 — aparência de planilha**
 Dado o orçamento R00 com a etapa "Serviços Preliminares" e os itens 1.1 (Limpeza de calçada, R$ 1.250,00) e 1.2 (Placa de obra, R$ 800,00),
 quando o André abre o R00,
-então ele vê uma tabela com as colunas Item, Fonte, Código, Data-base, Descrição, Unid., Quant., Preço unit. (R$) e Total (R$); a linha "1 — SERVIÇOS PRELIMINARES — 2.050,00" em negrito; as linhas 1.1 e 1.2 abaixo dela; e a linha final "TOTAL — 2.050,00" em negrito.
+então ele vê uma tabela com as colunas Item, Fonte, Código, Data-base, Descrição, Unid., Quant., Preço unit. (R$), Preço unit. c/ BDI (R$) e Total c/ BDI (R$); a linha "1 — SERVIÇOS PRELIMINARES — 2.050,00" em negrito; as linhas 1.1 e 1.2 abaixo dela; e a linha final "TOTAL c/ BDI — 2.050,00" em negrito (com BDI de 0%).
 
 **CA-6.3 — obra sem orçamentos**
 Dado que a obra "Parque Mutirama" não tem orçamentos,
@@ -343,6 +348,32 @@ então a mensagem "Informe a quantidade do item" aparece dentro da janela, e a j
 Dado que o item 1.1 existe,
 quando o André abre o item e clica em "Editar",
 então a janela abre já preenchida, com o título "Editando item 1.1".
+
+### 8. BDI (v0.7)
+**CA-8.1 — orçamento começa com BDI zero**
+Dado que o André criou o orçamento "R00",
+quando ele abre o orçamento,
+então ele vê "BDI: 0,00%", e o item 1.1 (500 × R$ 2,50) aparece com preço c/ BDI de R$ 2,50 e total c/ BDI de R$ 1.250,00.
+
+**CA-8.2 — arredondamento no preço unitário (o "Jeito A")**
+Dado um orçamento com BDI de 25,00% e uma etapa vazia,
+quando o André adiciona um item com quantidade 3 e preço unitário R$ 0,33,
+então o item aparece com preço c/ BDI de R$ 0,41 e total c/ BDI de R$ 1,23 (e não R$ 1,24).
+
+**CA-8.3 — alterar o BDI recalcula tudo**
+Dado o orçamento R00 com BDI de 0% e o item 1.1 (500 × R$ 2,50, total R$ 1.250,00),
+quando o André altera o BDI para 25,73,
+então o item 1.1 passa a ter preço c/ BDI de R$ 3,14 e total c/ BDI de R$ 1.570,00, e o subtotal da etapa e o TOTAL c/ BDI passam a R$ 1.570,00.
+
+**CA-8.4 — BDI com mais de 2 casas**
+Dado o orçamento R00,
+quando o André tenta salvar o BDI 2,505,
+então o sistema mostra "O BDI deve ter no máximo 2 casas decimais" e o BDI não muda.
+
+**CA-8.5 — BDI vazio ou negativo**
+Dado o orçamento R00,
+quando o André tenta salvar o BDI vazio, ou com valor -1,
+então o sistema mostra "Informe o BDI" (vazio) ou "O BDI não pode ser negativo" (-1), e o BDI não muda.
 
 ---
 

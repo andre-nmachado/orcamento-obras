@@ -72,7 +72,7 @@ function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
       <h2>Orçamentos</h2>
       {orcamentos.length === 0 ? <p>Nenhum orçamento cadastrado</p> : (
         <table border="1" cellPadding="8" style={{ borderCollapse: 'collapse' }}>
-          <thead><tr><th>Orçamento</th><th>Total</th><th></th></tr></thead>
+          <thead><tr><th>Orçamento</th><th>Total c/ BDI</th><th></th></tr></thead>
           <tbody>
             {orcamentos.map((orc) => editandoId === orc.id ? (
               <tr key={orc.id}>

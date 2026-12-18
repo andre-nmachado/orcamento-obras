@@ -119,3 +119,48 @@ create policy "itens_tudo" on public.itens for all to authenticated
 grant select, insert, update         on public.obras, public.orcamentos to authenticated;
 grant select, insert, update, delete on public.etapas, public.itens    to authenticated;
 grant select on public.itens_calculados, public.etapas_calculadas, public.orcamentos_calculados to authenticated; 
+
+-- T22: BDI por orçamento (RN-20)
+
+-- 1) Campo BDI no orçamento, em %, com no máximo 2 casas. Orçamentos existentes ficam com 0%.
+alter table public.orcamentos
+  add column bdi numeric not null default 0
+  constraint orcamentos_bdi_valido check (bdi >= 0 and bdi = round(bdi, 2));
+
+-- 2) Itens: preço unitário com BDI e total com BDI (Jeito A)
+--    preço c/ BDI = ARRED(preço × (1 + BDI/100); 2)
+--    total        = ARRED(quantidade × preço c/ BDI; 2)
+create or replace view public.itens_calculados with (security_invoker = true) as
+with etapas_numeradas as (
+  select id, orcamento_id,
+         row_number() over (partition by orcamento_id order by criado_em, id) as numero_etapa
+  from public.etapas
+)
+select
+  i.id,
+  i.etapa_id,
+  en.orcamento_id,
+  en.numero_etapa,
+  row_number() over (partition by i.etapa_id order by i.criado_em, i.id) as numero_item,
+  en.numero_etapa || '.' || row_number() over (partition by i.etapa_id order by i.criado_em, i.id) as numero,
+  i.fonte, i.data_base, i.codigo, i.descricao, i.unidade,
+  i.quantidade, i.preco_unitario, i.memoria_calculo,
+  round(i.quantidade * round(i.preco_unitario * (1 + o.bdi / 100), 2), 2) as total,
+  i.criado_em,
+  round(i.preco_unitario * (1 + o.bdi / 100), 2) as preco_com_bdi
+from public.itens i
+join etapas_numeradas en on en.id = i.etapa_id
+join public.orcamentos o on o.id = en.orcamento_id;
+
+-- 3) Orçamentos: passa a mostrar também o BDI
+create or replace view public.orcamentos_calculados with (security_invoker = true) as
+select
+  o.id,
+  o.obra_id,
+  o.nome,
+  coalesce(sum(ec.subtotal), 0) as total,
+  o.criado_em,
+  o.bdi
+from public.orcamentos o
+left join public.etapas_calculadas ec on ec.orcamento_id = o.id
+group by o.id;

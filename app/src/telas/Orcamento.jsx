@@ -44,6 +44,13 @@ function validarItem(item) {
   return ''
 }
 
+function validarBdi(texto) {
+  if (texto === '') return 'Informe o BDI'
+  if (Number(texto) < 0) return 'O BDI não pode ser negativo'
+  if (casasDecimais(texto) > 2) return 'O BDI deve ter no máximo 2 casas decimais'
+  return ''
+}
+
 function dadosParaGravar(item) {
   return {
     etapa_id: Number(item.etapa_id),
@@ -62,6 +69,9 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [etapas, setEtapas] = useState([])
   const [itens, setItens] = useState([])
   const [total, setTotal] = useState(0)
+  const [bdi, setBdi] = useState(0)
+  const [editandoBdi, setEditandoBdi] = useState(false)
+  const [novoBdi, setNovoBdi] = useState('')
   const [erro, setErro] = useState('')
   const [versao, setVersao] = useState(0)
 
@@ -85,11 +95,11 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           .eq('orcamento_id', orcamento.id)
           .order('numero'),
         supabase.from('itens_calculados')
-          .select('id, etapa_id, numero, fonte, codigo, data_base, descricao, unidade, quantidade, preco_unitario, memoria_calculo, total')
+          .select('id, etapa_id, numero, fonte, codigo, data_base, descricao, unidade, quantidade, preco_unitario, memoria_calculo, preco_com_bdi, total')
           .eq('orcamento_id', orcamento.id)
           .order('numero_etapa').order('numero_item'),
         supabase.from('orcamentos_calculados')
-          .select('total')
+          .select('total, bdi')
           .eq('id', orcamento.id)
           .single(),
       ])
@@ -98,9 +108,33 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       setEtapas(resEtapas.data)
       setItens(resItens.data)
       setTotal(resTotal.data.total)
+      setBdi(resTotal.data.bdi)
     }
     carregar()
   }, [orcamento.id, versao])
+
+  // ---------- BDI (T22) ----------
+  function iniciarEdicaoBdi() {
+    setErro('')
+    setNovoBdi(String(bdi))
+    setEditandoBdi(true)
+  }
+
+  function cancelarEdicaoBdi() {
+    setEditandoBdi(false)
+    setErro('')
+  }
+
+  async function salvarBdi() {
+    setErro('')
+    const problema = validarBdi(novoBdi)
+    if (problema) { setErro(problema); return }
+    const { error } = await supabase
+      .from('orcamentos').update({ bdi: novoBdi }).eq('id', orcamento.id)
+    if (error) { setErro('Erro ao salvar o BDI: ' + error.message); return }
+    setEditandoBdi(false)
+    setVersao(versao + 1)
+  }
 
   // ---------- Menu e janela (T21) ----------
   function abrirJanela(tipo) {
@@ -220,6 +254,22 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       <button onClick={aoVoltar}>← Voltar para a obra</button>
       <h1>{orcamento.nome}</h1>
       <p>Obra: {obra.nome} — {obra.endereco}</p>
+      <p>
+        <b>BDI:</b>{' '}
+        {editandoBdi ? (
+          <>
+            <input type="number" step="any" value={novoBdi} onChange={(e) => setNovoBdi(e.target.value)}
+                   style={{ width: 80 }} autoFocus /> %{' '}
+            <button onClick={salvarBdi}>Salvar</button>{' '}
+            <button onClick={cancelarEdicaoBdi}>Cancelar</button>
+          </>
+        ) : (
+          <>
+            {formatarNumero(bdi)}%{' '}
+            <button onClick={iniciarEdicaoBdi}>Alterar BDI</button>
+          </>
+        )}
+      </p>
       {erro && !janela && <p style={{ color: 'red' }}>{erro}</p>}
 
       <div style={{ display: 'inline-block' }}>
@@ -249,12 +299,13 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
             <th style={cabecalho}>Unid.</th>
             <th style={cabecalho}>Quant.</th>
             <th style={cabecalho}>Preço unit. (R$)</th>
-            <th style={cabecalho}>Total (R$)</th>
+            <th style={cabecalho}>Preço unit. c/ BDI (R$)</th>
+            <th style={cabecalho}>Total c/ BDI (R$)</th>
           </tr>
         </thead>
         <tbody>
           {etapas.length === 0 && (
-            <tr><td style={celula} colSpan={9}>Nenhuma etapa cadastrada</td></tr>
+            <tr><td style={celula} colSpan={10}>Nenhuma etapa cadastrada</td></tr>
           )}
 
           {etapas.map((etapa) => (
@@ -267,7 +318,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                     <td style={celula}>
                       <input value={editNomeEtapa} onChange={(e) => setEditNomeEtapa(e.target.value)} />
                     </td>
-                    <td style={celula} colSpan={3}>
+                    <td style={celula} colSpan={4}>
                       <button onClick={salvarEtapa}>Salvar</button>{' '}
                       <button onClick={cancelarEdicaoEtapa}>Cancelar</button>
                     </td>
@@ -275,7 +326,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                 ) : (
                   <>
                     <td style={celula}>{etapa.nome.toUpperCase()}</td>
-                    <td style={celula} colSpan={3}>
+                    <td style={celula} colSpan={4}>
                       <button onClick={() => iniciarEdicaoEtapa(etapa)}>Renomear</button>{' '}
                       <button onClick={() => excluirEtapa(etapa)}>Excluir</button>
                     </td>
@@ -296,11 +347,12 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                     <td style={celula}>{item.unidade}</td>
                     <td style={numero}>{formatarQuantidade(item.quantidade)}</td>
                     <td style={numero}>{formatarNumero(item.preco_unitario)}</td>
+                    <td style={numero}>{formatarNumero(item.preco_com_bdi)}</td>
                     <td style={numero}>{formatarNumero(item.total)}</td>
                   </tr>
                   {itemAbertoId === item.id && (
                     <tr style={{ background: '#fffbe6' }}>
-                      <td style={celula} colSpan={9}>
+                      <td style={celula} colSpan={10}>
                         <b>Memória de cálculo:</b> {item.memoria_calculo || '(não informada)'}
                         <div style={{ marginTop: 8 }}>
                           <button onClick={() => iniciarEdicaoItem(item)}>Editar</button>{' '}
@@ -315,8 +367,8 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           ))}
 
           <tr style={{ fontWeight: 'bold' }}>
-            <td style={celula} colSpan={7}></td>
-            <td style={numero}>TOTAL</td>
+            <td style={celula} colSpan={8}></td>
+            <td style={numero}>TOTAL c/ BDI</td>
             <td style={numero}>{formatarNumero(total)}</td>
           </tr>
         </tbody>
