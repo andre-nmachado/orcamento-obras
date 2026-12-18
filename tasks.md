@@ -120,3 +120,10 @@
   - Na versão **publicada**, testar **todos** os critérios de aceitação do `spec.md`, com os usuários André e Maria.
   - **Pronto quando:** todos os CAs passam. Qualquer falha vira uma nova tarefa, que é corrigida e testada de novo.
 
+---
+
+## Fase 9 — Versão 2 (melhorias)
+
+- [ ] **T21 — Botão "+ Adicionar" com janela**
+  - Trocar os formulários fixos de etapa e serviço por um botão com menu e janela (RN-19).
+  - **Pronto quando:** CA-7.1 a CA-7.8 passam, e CA-3B.1, CA-4.1, CA-4.3 e CA-5.6 continuam passando.

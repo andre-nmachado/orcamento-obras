@@ -5,6 +5,19 @@ import { formatarNumero, formatarQuantidade } from '../formatar'
 const celula = { border: '1px solid #bbb', padding: '6px 8px' }
 const numero = { ...celula, textAlign: 'right' }
 const cabecalho = { ...celula, background: '#e8e8e8' }
+const fundoJanela = {
+  position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.4)',
+  display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10,
+}
+const caixaJanela = {
+  background: 'white', padding: 24, borderRadius: 8, width: 520,
+  maxWidth: '90vw', maxHeight: '90vh', overflowY: 'auto',
+}
+const caixaMenu = {
+  position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 5,
+  background: 'white', border: '1px solid #bbb', borderRadius: 6,
+  padding: 6, display: 'flex', flexDirection: 'column', gap: 4, minWidth: 180,
+}
 const MSG_ETAPA_COM_ITENS = 'Não é possível excluir: há serviços adicionados na etapa'
 const FORMATO_DATA_BASE = /^(0[1-9]|1[0-2])\/[0-9]{4}$/
 
@@ -60,6 +73,10 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [itemAbertoId, setItemAbertoId] = useState(null)
   const [editandoItem, setEditandoItem] = useState(null)
 
+  // T21: menu do botão "+ Adicionar" e janela ('etapa', 'item' ou null)
+  const [menuAberto, setMenuAberto] = useState(false)
+  const [janela, setJanela] = useState(null)
+
   useEffect(() => {
     async function carregar() {
       const [resEtapas, resItens, resTotal] = await Promise.all([
@@ -85,6 +102,21 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     carregar()
   }, [orcamento.id, versao])
 
+  // ---------- Menu e janela (T21) ----------
+  function abrirJanela(tipo) {
+    setErro('')
+    setMenuAberto(false)
+    setJanela(tipo)
+  }
+
+  function fecharJanela() {
+    setJanela(null)
+    setNovaEtapa('')
+    setEditandoItem(null)
+    setNovoItem(ITEM_VAZIO)
+    setErro('')
+  }
+
   // ---------- Etapas (T14) ----------
   async function criarEtapa(evento) {
     evento.preventDefault()
@@ -93,7 +125,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     const { error } = await supabase
       .from('etapas').insert({ orcamento_id: orcamento.id, nome: novaEtapa.trim() })
     if (error) { setErro('Erro ao criar etapa: ' + error.message); return }
-    setNovaEtapa('')
+    fecharJanela()
     setVersao(versao + 1)
   }
 
@@ -153,13 +185,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       preco_unitario: String(item.preco_unitario),
       memoria_calculo: item.memoria_calculo || '',
     })
-    document.getElementById('form-item').scrollIntoView({ behavior: 'smooth' })
-  }
-
-  function cancelarEdicaoItem() {
-    setEditandoItem(null)
-    setNovoItem(ITEM_VAZIO)
-    setErro('')
+    setJanela('item')
   }
 
   async function salvarItem(evento) {
@@ -174,8 +200,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       : await supabase.from('itens').insert(dados)
     if (error) { setErro('Erro ao salvar item: ' + error.message); return }
 
-    setEditandoItem(null)
-    setNovoItem({ ...ITEM_VAZIO, etapa_id: novoItem.etapa_id })
+    fecharJanela()
     setVersao(versao + 1)
   }
 
@@ -186,7 +211,6 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     const { error } = await supabase.from('itens').delete().eq('id', item.id)
     if (error) { setErro('Erro ao excluir item: ' + error.message); return }
 
-    if (editandoItem && editandoItem.id === item.id) cancelarEdicaoItem()
     setItemAbertoId(null)
     setVersao(versao + 1)
   }
@@ -196,7 +220,23 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       <button onClick={aoVoltar}>← Voltar para a obra</button>
       <h1>{orcamento.nome}</h1>
       <p>Obra: {obra.nome} — {obra.endereco}</p>
-      {erro && <p style={{ color: 'red' }}>{erro}</p>}
+      {erro && !janela && <p style={{ color: 'red' }}>{erro}</p>}
+
+      <div style={{ display: 'inline-block' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+        <div style={{ position: 'relative' }}>
+          <button onClick={() => setMenuAberto(!menuAberto)}>+ Adicionar</button>
+          {menuAberto && (
+            <div style={caixaMenu}>
+              <button onClick={() => abrirJanela('etapa')}>Etapa</button>
+              <button onClick={() => abrirJanela('item')} disabled={etapas.length === 0}>Serviço</button>
+              {etapas.length === 0 && (
+                <small style={{ color: '#888' }}>Crie uma etapa primeiro</small>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
 
       <table style={{ borderCollapse: 'collapse', fontSize: 14 }}>
         <thead>
@@ -282,55 +322,71 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
         </tbody>
       </table>
 
-      <form onSubmit={criarEtapa} style={{ marginTop: 20 }}>
-        <p><b>Nova etapa</b></p>
-        <input value={novaEtapa} onChange={(e) => setNovaEtapa(e.target.value)} placeholder="Ex.: Serviços Preliminares" />{' '}
-        <button type="submit">Adicionar etapa</button>
-      </form>
+      </div>
 
-      {etapas.length > 0 && (
-        <form id="form-item" onSubmit={salvarItem} style={{ marginTop: 30, maxWidth: 520 }}>
-          <p><b>{editandoItem ? `Editando item ${editandoItem.numero}` : 'Novo item'}</b></p>
+      {janela && (
+        <div style={fundoJanela}>
+          <div style={caixaJanela}>
+            {janela === 'etapa' && (
+              <form onSubmit={criarEtapa}>
+                <h3 style={{ marginTop: 0 }}>Nova etapa</h3>
+                {erro && <p style={{ color: 'red' }}>{erro}</p>}
+                <input value={novaEtapa} onChange={(e) => setNovaEtapa(e.target.value)}
+                       placeholder="Ex.: Serviços Preliminares" style={{ width: '100%' }} autoFocus />
+                <div style={{ marginTop: 16 }}>
+                  <button type="submit">Adicionar etapa</button>{' '}
+                  <button type="button" onClick={fecharJanela}>Cancelar</button>
+                </div>
+              </form>
+            )}
 
-          <p>Etapa</p>
-          <select name="etapa_id" value={novoItem.etapa_id} onChange={alterarCampoItem}
-                  disabled={editandoItem !== null}>
-            <option value="">Selecione...</option>
-            {etapas.map((etapa) => (
-              <option key={etapa.id} value={etapa.id}>{etapa.numero}. {etapa.nome}</option>
-            ))}
-          </select>
+            {janela === 'item' && (
+              <form onSubmit={salvarItem}>
+                <h3 style={{ marginTop: 0 }}>{editandoItem ? `Editando item ${editandoItem.numero}` : 'Novo serviço'}</h3>
+                {erro && <p style={{ color: 'red' }}>{erro}</p>}
 
-          <p>Fonte</p>
-          <input name="fonte" value={novoItem.fonte} onChange={alterarCampoItem} placeholder="Ex.: SINAPI" />
+                <p>Etapa</p>
+                <select name="etapa_id" value={novoItem.etapa_id} onChange={alterarCampoItem}
+                        disabled={editandoItem !== null} autoFocus>
+                  <option value="">Selecione...</option>
+                  {etapas.map((etapa) => (
+                    <option key={etapa.id} value={etapa.id}>{etapa.numero}. {etapa.nome}</option>
+                  ))}
+                </select>
 
-          <p>Data-base (MM/AAAA)</p>
-          <input name="data_base" value={novoItem.data_base} onChange={alterarCampoItem} placeholder="Ex.: 10/2026" />
+                <p>Fonte</p>
+                <input name="fonte" value={novoItem.fonte} onChange={alterarCampoItem} placeholder="Ex.: SINAPI" />
 
-          <p>Código (opcional)</p>
-          <input name="codigo" value={novoItem.codigo} onChange={alterarCampoItem} placeholder="Ex.: 89526" />
+                <p>Data-base (MM/AAAA)</p>
+                <input name="data_base" value={novoItem.data_base} onChange={alterarCampoItem} placeholder="Ex.: 10/2026" />
 
-          <p>Descrição</p>
-          <input name="descricao" value={novoItem.descricao} onChange={alterarCampoItem} style={{ width: '100%' }} />
+                <p>Código (opcional)</p>
+                <input name="codigo" value={novoItem.codigo} onChange={alterarCampoItem} placeholder="Ex.: 89526" />
 
-          <p>Unidade</p>
-          <input name="unidade" value={novoItem.unidade} onChange={alterarCampoItem} placeholder="Ex.: m²" />
+                <p>Descrição</p>
+                <input name="descricao" value={novoItem.descricao} onChange={alterarCampoItem} style={{ width: '100%' }} />
 
-          <p>Quantidade</p>
-          <input name="quantidade" type="number" step="any" value={novoItem.quantidade} onChange={alterarCampoItem} />
+                <p>Unidade</p>
+                <input name="unidade" value={novoItem.unidade} onChange={alterarCampoItem} placeholder="Ex.: m²" />
 
-          <p>Preço unitário (R$, sem separador de milhar)</p>
-          <input name="preco_unitario" type="number" step="any" value={novoItem.preco_unitario} onChange={alterarCampoItem} />
+                <p>Quantidade</p>
+                <input name="quantidade" type="number" step="any" value={novoItem.quantidade} onChange={alterarCampoItem} />
 
-          <p>Memória de cálculo (opcional)</p>
-          <textarea name="memoria_calculo" value={novoItem.memoria_calculo} onChange={alterarCampoItem} rows={3} style={{ width: '100%' }} />
+                <p>Preço unitário (R$, sem separador de milhar)</p>
+                <input name="preco_unitario" type="number" step="any" value={novoItem.preco_unitario} onChange={alterarCampoItem} />
 
-          <br />
-          <button type="submit" style={{ marginTop: 10 }}>
-            {editandoItem ? 'Salvar alterações' : 'Adicionar item'}
-          </button>{' '}
-          {editandoItem && <button type="button" onClick={cancelarEdicaoItem}>Cancelar</button>}
-        </form>
+                <p>Memória de cálculo (opcional)</p>
+                <textarea name="memoria_calculo" value={novoItem.memoria_calculo} onChange={alterarCampoItem} rows={3} style={{ width: '100%' }} />
+
+                <br />
+                <button type="submit" style={{ marginTop: 10 }}>
+                  {editandoItem ? 'Salvar alterações' : 'Adicionar serviço'}
+                </button>{' '}
+                <button type="button" onClick={fecharJanela}>Cancelar</button>
+              </form>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )

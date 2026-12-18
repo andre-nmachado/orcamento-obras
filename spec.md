@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 0.5 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 0.6 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -126,6 +126,7 @@ O orçamento é exibido como uma **planilha orçamentária**, com estas colunas,
 - **Preço unitário** e **total** são exibidos com **2 casas decimais**.
 - Tudo no formato brasileiro.
 - A **memória de cálculo** não é uma coluna: aparece ao abrir o item.
+- Acima da planilha, à **direita**, fica o botão **"+ Adicionar"** (RN-19).
 - Fora do escopo: digitar direto nas células, copiar/colar do Excel e arrastar linhas (versão 2).
 
 ---
@@ -150,6 +151,7 @@ O orçamento é exibido como uma **planilha orçamentária**, com estas colunas,
 - **RN-16** — A data-base do item deve estar no formato **MM/AAAA**, com mês de 01 a 12 (ex.: 10/2026). Outros formatos ("out/2026", "10/26") são recusados.
 - **RN-17** — A quantidade é exibida com todas as casas decimais informadas (mínimo 2), para que a conta quantidade × preço unitário possa ser conferida com os valores da tela.
 - **RN-18** — O preço unitário tem no máximo 2 casas decimais, como nas tabelas referenciais (SINAPI, ORSE, GOINFRA). Valores com mais casas (ex.: 2,505) são recusados.
+- **RN-19** — *(v0.6)* Na tela do orçamento, os formulários de etapa e de serviço ficam **ocultos**. Um botão **"+ Adicionar"**, acima da planilha, à direita, abre um menu com duas opções: **"Etapa"** e **"Serviço"**. A opção escolhida abre o formulário numa **janela por cima da planilha**. A janela **fecha** ao salvar ou ao clicar em "Cancelar". A opção "Serviço" só fica disponível se o orçamento tiver ao menos uma etapa (RN-04). Editar um serviço abre a mesma janela, já preenchida.
 
 ---
 
@@ -300,6 +302,47 @@ então ele vê uma tabela com as colunas Item, Fonte, Código, Data-base, Descri
 Dado que a obra "Parque Mutirama" não tem orçamentos,
 quando o André abre a obra,
 então ele vê a mensagem "Nenhum orçamento cadastrado" e o botão "Criar orçamento".
+
+### 7. Tela do orçamento (v0.6)
+**CA-7.1 — formulários ocultos**
+Dado que o André abriu um orçamento,
+quando a tela carrega,
+então ele vê a planilha e o botão "+ Adicionar" acima dela, à direita, e nenhum formulário aparece.
+
+**CA-7.2 — menu do botão**
+Dado o orçamento aberto,
+quando o André clica em "+ Adicionar",
+então aparecem as opções "Etapa" e "Serviço".
+
+**CA-7.3 — adicionar etapa pela janela**
+Dado o orçamento aberto,
+quando o André escolhe "Etapa", informa "Serviços Preliminares" e salva,
+então a janela fecha e a etapa aparece na planilha.
+
+**CA-7.4 — adicionar serviço pela janela**
+Dado um orçamento com a etapa "1. Serviços Preliminares",
+quando o André escolhe "Serviço", preenche os dados do CA-4.1 e salva,
+então a janela fecha e o item 1.1 aparece na planilha com total de R$ 1.250,00.
+
+**CA-7.5 — cancelar**
+Dado que a janela de etapa ou de serviço está aberta e preenchida,
+quando o André clica em "Cancelar",
+então a janela fecha e nada é salvo.
+
+**CA-7.6 — serviço sem etapa**
+Dado um orçamento sem nenhuma etapa,
+quando o André clica em "+ Adicionar",
+então a opção "Serviço" aparece desabilitada, com o aviso "Crie uma etapa primeiro".
+
+**CA-7.7 — erro dentro da janela**
+Dado que a janela de serviço está aberta,
+quando o André salva sem informar a quantidade,
+então a mensagem "Informe a quantidade do item" aparece dentro da janela, e a janela continua aberta com os dados digitados.
+
+**CA-7.8 — editar serviço**
+Dado que o item 1.1 existe,
+quando o André abre o item e clica em "Editar",
+então a janela abre já preenchida, com o título "Editando item 1.1".
 
 ---
 
