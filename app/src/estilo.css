@@ -1,0 +1,107 @@
+/* T24: estilo geral do sistema (só aparência, sem mudar nenhuma regra) */
+
+:root {
+  --azul: #1f4e79;
+  --azul-claro: #e8f0f8;
+  --borda: #c9d1d9;
+  --texto: #1f2933;
+  --fundo: #f4f6f8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+#root {
+  max-width: 1280px;
+  margin: 24px auto;
+  padding: 24px 32px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+
+h1 {
+  margin: 8px 0 4px;
+  color: var(--azul);
+  font-size: 26px;
+}
+
+h3 {
+  color: var(--azul);
+}
+
+/* Campos */
+input,
+select,
+textarea {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: white;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--azul);
+  box-shadow: 0 0 0 3px var(--azul-claro);
+}
+
+select:disabled {
+  background: #eee;
+  color: #888;
+}
+
+/* Botões */
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: white;
+  color: var(--texto);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--azul-claro);
+  border-color: var(--azul);
+}
+
+button:disabled {
+  color: #aaa;
+  cursor: not-allowed;
+}
+
+/* Botão principal de cada formulário (Salvar, Adicionar, Entrar) */
+button[type='submit'] {
+  background: var(--azul);
+  border-color: var(--azul);
+  color: white;
+}
+
+button[type='submit']:hover:not(:disabled) {
+  background: #163a5c;
+}
+
+/* Tabelas */
+table {
+  border-collapse: collapse;
+}
+
+th {
+  text-align: left;
+  color: var(--azul);
+}

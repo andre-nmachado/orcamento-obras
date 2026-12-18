@@ -135,3 +135,7 @@
 - [x] **T23 — Corrigir o schema.sql**
   - Reconstruir a parte cortada da tabela itens, a RLS e a RN-18, conferindo com o banco real.
   - **Pronto quando:** o schema.sql, rodado num banco vazio, gera as mesmas regras do levantamento do Supabase.
+
+- [x] **T24 — Estilo visual do sistema**
+  - Um arquivo estilo.css com cores, campos e botões, sem mudar regras nem cálculos.
+  - **Pronto quando:** as telas ficam com o visual novo e todos os fluxos continuam funcionando.
