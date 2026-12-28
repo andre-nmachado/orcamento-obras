@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { formatarNumero, formatarQuantidade } from '../formatar'
+import { exportarExcel } from '../exportarExcel'
 
 const fundoJanela = {
   position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.4)',
@@ -131,6 +132,16 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     if (error) { setErro('Erro ao salvar o BDI: ' + error.message); return }
     setEditandoBdi(false)
     setVersao(versao + 1)
+  }
+
+  // ---------- Exportar para Excel (T27) ----------
+  async function baixarExcel() {
+    setErro('')
+    try {
+      await exportarExcel({ orcamento, obra, bdi, etapas, itens, total })
+    } catch (e) {
+      setErro('Erro ao gerar o Excel: ' + e.message)
+    }
   }
 
   // ---------- Menu e janela (T21) ----------
@@ -270,7 +281,8 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       {erro && !janela && <p style={{ color: 'red' }}>{erro}</p>}
 
       <div className="planilha-area">
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
+        <button onClick={baixarExcel}>Exportar Excel</button>
         <div style={{ position: 'relative' }}>
           <button onClick={() => setMenuAberto(!menuAberto)}>+ Adicionar</button>
           {menuAberto && (
