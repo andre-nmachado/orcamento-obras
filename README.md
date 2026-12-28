@@ -3,6 +3,7 @@
 A web app for building construction budgets ("orçamentos de obras") in the format used by Brazilian public-works engineers: works → budgets → stages → line items, with automatic numbering and totals.
 
 **Live version:** https://orcamento-obras-five.vercel.app/ *(access is by invitation only; accounts are created by the administrator)*
+**Try it:** log in with `demo@orcamento-obras.com` / password `654321` (sample data, fictitious values).
 
 > The user interface is in Brazilian Portuguese.
 
