@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { formatarNumero, formatarQuantidade } from '../formatar'
 import { exportarExcel } from '../exportarExcel'
+import { resumirReferencias } from '../referencias'
 
 const fundoJanela = {
   position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.4)',
@@ -72,6 +73,12 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [novoBdi, setNovoBdi] = useState('')
   const [regime, setRegime] = useState('nao_desonerado')
 
+  // T35: dados do responsável técnico (opcionais)
+  const RESPONSAVEL_VAZIO = { responsavel_tecnico: '', registro_profissional: '', orgao: '' }
+  const [responsavel, setResponsavel] = useState(RESPONSAVEL_VAZIO)
+  const [editandoResponsavel, setEditandoResponsavel] = useState(false)
+  const [novoResponsavel, setNovoResponsavel] = useState(RESPONSAVEL_VAZIO)
+
   // T29: busca no SINAPI dentro da janela de serviço
   const [termoSinapi, setTermoSinapi] = useState('')
   const [resultadosSinapi, setResultadosSinapi] = useState([])
@@ -101,7 +108,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
   useEffect(() => {
     async function carregar() {
-      const [resEtapas, resItens, resTotal] = await Promise.all([
+      const [resEtapas, resItens, resTotal, resResp] = await Promise.all([
         supabase.from('etapas_calculadas')
           .select('id, numero, nome, subtotal')
           .eq('orcamento_id', orcamento.id)
@@ -114,14 +121,23 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           .select('total, bdi, regime')
           .eq('id', orcamento.id)
           .single(),
+        supabase.from('orcamentos')
+          .select('responsavel_tecnico, registro_profissional, orgao')
+          .eq('id', orcamento.id)
+          .single(),
       ])
-      const falha = resEtapas.error || resItens.error || resTotal.error
+      const falha = resEtapas.error || resItens.error || resTotal.error || resResp.error
       if (falha) { setErro('Erro ao carregar o orçamento: ' + falha.message); return }
       setEtapas(resEtapas.data)
       setItens(resItens.data)
       setTotal(resTotal.data.total)
       setBdi(resTotal.data.bdi)
       setRegime(resTotal.data.regime)
+      setResponsavel({
+        responsavel_tecnico: resResp.data.responsavel_tecnico || '',
+        registro_profissional: resResp.data.registro_profissional || '',
+        orgao: resResp.data.orgao || '',
+      })
     }
     carregar()
   }, [orcamento.id, versao])
@@ -163,11 +179,41 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     setVersao(versao + 1)
   }
 
+  // ---------- Responsável técnico (T35) ----------
+  function iniciarEdicaoResponsavel() {
+    setErro(''); setAviso('')
+    setNovoResponsavel(responsavel)
+    setEditandoResponsavel(true)
+  }
+
+  async function salvarResponsavel() {
+    setErro('')
+    const { error } = await supabase.from('orcamentos').update({
+      responsavel_tecnico: novoResponsavel.responsavel_tecnico.trim() || null,
+      registro_profissional: novoResponsavel.registro_profissional.trim() || null,
+      orgao: novoResponsavel.orgao.trim() || null,
+    }).eq('id', orcamento.id)
+    if (error) { setErro('Erro ao salvar o responsável: ' + error.message); return }
+    setEditandoResponsavel(false)
+    setVersao(versao + 1)
+  }
+
+  function alterarCampoResponsavel(e) {
+    setNovoResponsavel({ ...novoResponsavel, [e.target.name]: e.target.value })
+  }
+
+  // ---------- Imprimir / PDF (T36) ----------
+  function imprimir() {
+    setErro(''); setAviso('')
+    setItemAbertoId(null)
+    setTimeout(() => window.print(), 0)
+  }
+
   // ---------- Exportar para Excel (T27) ----------
   async function baixarExcel() {
     setErro('')
     try {
-      await exportarExcel({ orcamento, obra, bdi, etapas, itens, total })
+      await exportarExcel({ orcamento, obra, bdi, etapas, itens, total, referencias, regimeTexto })
     } catch (e) {
       setErro('Erro ao gerar o Excel: ' + e.message)
     }
@@ -369,8 +415,26 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     setVersao(versao + 1)
   }
 
+  const regimeTexto = regime === 'desonerado' ? 'Desonerado' : 'Não desonerado'
+  const referencias = resumirReferencias(itens)
+
   return (
     <div>
+      {/* T36: cabeçalho que só aparece na impressão / PDF */}
+      <div className="so-impressao cabecalho-impressao">
+        {responsavel.orgao && <p className="orgao">{responsavel.orgao}</p>}
+        <h2>PLANILHA ORÇAMENTÁRIA</h2>
+        <p><b>Obra:</b> {obra.nome} — {obra.endereco}</p>
+        <p><b>Orçamento:</b> {orcamento.nome} · <b>Regime:</b> {regimeTexto} · <b>BDI:</b> {formatarNumero(bdi)}%</p>
+        {referencias && <p><b>Referências:</b> {referencias}</p>}
+        <p>
+          <b>Responsável técnico:</b> {responsavel.responsavel_tecnico || '(não informado)'}
+          {responsavel.registro_profissional && <> · <b>Registro:</b> {responsavel.registro_profissional}</>}
+          {' · '}<b>Emitido em:</b> {new Date().toLocaleDateString('pt-BR')}
+        </p>
+      </div>
+
+      <div className="nao-imprimir">
       <button onClick={aoVoltar}>← Voltar para a obra</button>
       <h1>{orcamento.nome}</h1>
       <p>Obra: {obra.nome} — {obra.endereco}</p>
@@ -395,14 +459,39 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           <option value="desonerado">Desonerado</option>
         </select>
       </p>
+      <p>
+        <b>Responsável técnico:</b>{' '}
+        {editandoResponsavel ? (
+          <>
+            <input name="responsavel_tecnico" value={novoResponsavel.responsavel_tecnico}
+                   onChange={alterarCampoResponsavel} placeholder="Nome" autoFocus />{' '}
+            <input name="registro_profissional" value={novoResponsavel.registro_profissional}
+                   onChange={alterarCampoResponsavel} placeholder="CREA/CAU (ex.: CREA-GO 12345/D)" />{' '}
+            <input name="orgao" value={novoResponsavel.orgao}
+                   onChange={alterarCampoResponsavel} placeholder="Órgão ou empresa" />{' '}
+            <button onClick={salvarResponsavel}>Salvar</button>{' '}
+            <button onClick={() => { setEditandoResponsavel(false); setErro('') }}>Cancelar</button>
+          </>
+        ) : (
+          <>
+            {responsavel.responsavel_tecnico || '(não informado)'}
+            {responsavel.registro_profissional && ` · ${responsavel.registro_profissional}`}
+            {responsavel.orgao && ` · ${responsavel.orgao}`}{' '}
+            <button onClick={iniciarEdicaoResponsavel}>Editar dados</button>
+          </>
+        )}
+      </p>
+      {referencias && <p><b>Referências:</b> {referencias}</p>}
       {erro && !janela && <p style={{ color: 'red' }}>{erro}</p>}
       {aviso && !janela && <p className="aviso">{aviso}</p>}
+      </div>
 
       <div className="planilha-area">
-      <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+      <div className="nao-imprimir" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
         <button onClick={abrirCurvaAbc} disabled={itens.length === 0}>Curva ABC</button>
         <button onClick={abrirComparativo} disabled={itens.length === 0}>Comparar regimes</button>
         <button onClick={abrirAtualizacao} disabled={itens.length === 0}>Atualizar preços SINAPI</button>
+        <button onClick={imprimir}>Imprimir / PDF</button>
         <button onClick={baixarExcel}>Exportar Excel</button>
         <div style={{ position: 'relative' }}>
           <button onClick={() => setMenuAberto(!menuAberto)}>+ Adicionar</button>
@@ -424,7 +513,6 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
             <th>Item</th>
             <th>Fonte</th>
             <th>Código</th>
-            <th>Data-base</th>
             <th>Descrição</th>
             <th>Unid.</th>
             <th className="num">Quant.</th>
@@ -435,14 +523,14 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
         </thead>
         <tbody>
           {etapas.length === 0 && (
-            <tr><td colSpan={10}>Nenhuma etapa cadastrada</td></tr>
+            <tr><td colSpan={9}>Nenhuma etapa cadastrada</td></tr>
           )}
 
           {etapas.map((etapa) => (
             <Fragment key={etapa.id}>
               <tr className="linha-etapa">
                 <td>{etapa.numero}</td>
-                <td colSpan={3}></td>
+                <td colSpan={2}></td>
                 {editandoEtapaId === etapa.id ? (
                   <>
                     <td>
@@ -472,7 +560,6 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                     <td>{item.numero}</td>
                     <td>{item.fonte}</td>
                     <td>{item.codigo}</td>
-                    <td>{item.data_base}</td>
                     <td>{item.descricao}</td>
                     <td>{item.unidade}</td>
                     <td className="num">{formatarQuantidade(item.quantidade)}</td>
@@ -482,7 +569,8 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                   </tr>
                   {itemAbertoId === item.id && (
                     <tr className="linha-detalhe">
-                      <td colSpan={10}>
+                      <td colSpan={9}>
+                        <b>Data-base:</b> {item.data_base}<br />
                         <b>Memória de cálculo:</b> {item.memoria_calculo || '(não informada)'}
                         <div style={{ marginTop: 8 }}>
                           <button onClick={() => iniciarEdicaoItem(item)}>Editar</button>{' '}
@@ -497,7 +585,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           ))}
 
           <tr className="linha-total">
-            <td colSpan={8}></td>
+            <td colSpan={7}></td>
             <td className="num">TOTAL c/ BDI</td>
             <td className="num">{formatarNumero(total)}</td>
           </tr>
@@ -506,8 +594,15 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
       </div>
 
+      {/* T36: assinatura, só na impressão */}
+      <div className="so-impressao assinatura">
+        <div className="linha-assinatura"></div>
+        <p>{responsavel.responsavel_tecnico || 'Responsável técnico'}</p>
+        {responsavel.registro_profissional && <p>{responsavel.registro_profissional}</p>}
+      </div>
+
       {janela && (
-        <div style={fundoJanela}>
+        <div style={fundoJanela} className="nao-imprimir">
           <div style={['abc', 'atualizar'].includes(janela) ? { ...caixaJanela, width: 960 } : caixaJanela}>
             {janela === 'abc' && (
               <>

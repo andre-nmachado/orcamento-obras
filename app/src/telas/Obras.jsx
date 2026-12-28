@@ -59,6 +59,21 @@ function Obras({ aoAbrir }) {
     setVersao(versao + 1)
   }
 
+  // T34: excluir obra vazia (o banco recusa se tiver orçamentos)
+  async function excluir(obra) {
+    setErro('')
+    if (!window.confirm(`Excluir a obra ${obra.nome}? Só é possível excluir obras sem orçamentos.`)) return
+    const { error, count } = await supabase
+      .from('obras').delete({ count: 'exact' }).eq('id', obra.id)
+    if (error) {
+      if (error.code === '23503') setErro('Não é possível excluir: a obra tem orçamentos')
+      else setErro('Erro ao excluir: ' + error.message)
+      return
+    }
+    if (count === 0) { setErro('Obra não encontrada'); return }
+    setVersao(versao + 1)
+  }
+
   return (
     <div>
       <h1>Minhas obras</h1>
@@ -83,7 +98,8 @@ function Obras({ aoAbrir }) {
                 <td>{obra.endereco}</td>
                 <td>
                   <button onClick={() => iniciarEdicao(obra)}>Editar</button>{' '}
-                  <button onClick={() => aoAbrir(obra)}>Abrir</button>
+                  <button onClick={() => aoAbrir(obra)}>Abrir</button>{' '}
+                  <button onClick={() => excluir(obra)}>Excluir</button>
                 </td>
               </tr>
             ))}

@@ -126,7 +126,13 @@ th {
 .planilha thead th {
   background: var(--azul);
   color: white;
-  white-space: nowrap;
+  white-space: normal; /* T37: títulos quebram linha para as colunas ficarem estreitas */
+  vertical-align: bottom;
+  line-height: 1.2;
+}
+.planilha thead th.num {
+  white-space: normal; /* vence a regra .num, que não deixa números quebrarem */
+  width: 96px;
 }
 
 .planilha .num {
@@ -220,3 +226,36 @@ table[border] thead th {
 .planilha tr.classe-c td:last-child { color: #2e7d32; }
 .resultado-comparativo { margin-top: 16px; padding: 12px; border: 1px solid #ccc; border-radius: 6px; }
 .resultado-comparativo p { margin: 4px 0; }
+/* T36: impressão / PDF (Ctrl+P ou botão "Imprimir / PDF") */
+.so-impressao { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+
+  body { background: white; font-size: 10pt; }
+  #root { max-width: none; margin: 0; padding: 0; box-shadow: none; border-radius: 0; }
+  #root > div { padding: 0 !important; }
+
+  .nao-imprimir, button, .linha-detalhe { display: none !important; }
+  .so-impressao { display: block; }
+
+  .cabecalho-impressao { margin-bottom: 10px; }
+  .cabecalho-impressao h2 { margin: 2px 0 6px; color: var(--azul); font-size: 15pt; text-align: center; }
+  .cabecalho-impressao .orgao { text-align: center; font-weight: bold; text-transform: uppercase; margin: 0; }
+  .cabecalho-impressao p { margin: 2px 0; }
+
+  .planilha-area { display: block; overflow: visible; } /* inline-block não deixa a tabela quebrar de página */
+  .planilha { width: 100%; min-width: 0; font-size: 8.5pt; }
+  .planilha th, .planilha td { padding: 3px 5px; }
+  .planilha thead { display: table-header-group; } /* repete o cabeçalho em cada página */
+  .planilha tr { break-inside: avoid; }
+  .planilha th, .linha-etapa td, .linha-total td {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .linha-item.aberto td { background: none; }
+
+  .assinatura { margin-top: 40px; text-align: center; break-inside: avoid; }
+  .linha-assinatura { width: 320px; margin: 0 auto 4px; border-top: 1px solid #000; }
+  .assinatura p { margin: 0; }
+}

@@ -165,3 +165,15 @@
 - [X] **T32 — Comparar regimes** (RN-29) — Função comparar_regimes no banco e botão "Comparar regimes". Pronto quando: CA-13.3 a CA-13.5 passam.
 
 - [X] **T33 — Atualizar preços SINAPI** (RN-30) — Funções previa_atualizacao_sinapi e atualizar_precos_sinapi no banco e botão "Atualizar preços SINAPI". Pronto quando: CA-13.6 a CA-13.10 passam.
+
+---
+
+## Fase 11 — Organização e impressão (v1.2)
+
+- [x] **T34 — Excluir obra e orçamento vazios** (RN-31) — Permissões de exclusão no banco e botões "Excluir" nas listas. Pronto quando: CA-14.1 a CA-14.6 passam.
+
+- [x] **T35 — Dados do responsável técnico** (RN-32) — Três campos no orçamento, "Editar dados" no cabeçalho e duplicar copiando os dados. Pronto quando: CA-15.1 e CA-15.2 passam.
+
+- [x] **T36 — Imprimir / PDF** (RN-33) — Botão "Imprimir / PDF" e estilo de impressão no estilo.css. Pronto quando: CA-15.3 e CA-15.4 passam.
+
+- [x] **T37 — Referências no cabeçalho** (RN-34) — Tirar a coluna Data-base da planilha (tela, impressão e Excel), mostrar "Referências:" no cabeçalho e títulos de coluna em duas linhas. Pronto quando: CA-16.1 a CA-16.5 passam, e CA-11.1 a CA-11.3 continuam passando.

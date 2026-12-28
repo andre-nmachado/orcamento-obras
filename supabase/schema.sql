@@ -576,3 +576,78 @@ end;
 $$;
 revoke execute on function public.atualizar_precos_sinapi(bigint) from public, anon;
 grant  execute on function public.atualizar_precos_sinapi(bigint) to authenticated;
+
+
+
+-- ===== T34 a T36, spec v1.2 =====
+-- ============================================================
+-- T34 a T36 (spec v1.2): excluir obra/orçamento vazios e dados do responsável técnico
+-- Rodar uma vez no SQL Editor do Supabase.
+-- ============================================================
+
+-- T34 — Excluir obra e orçamento VAZIOS (RN-31)
+-- A permissão de DELETE é só para o dono (RLS). Quem impede apagar obra/orçamento com conteúdo
+-- é a trava que já existe nas chaves estrangeiras (ON DELETE RESTRICT): orçamento com etapa
+-- e obra com orçamento são recusados pelo próprio banco.
+create policy "obras_excluir" on public.obras for delete to authenticated
+  using (usuario_id = (select auth.uid()));
+create policy "orcamentos_excluir" on public.orcamentos for delete to authenticated
+  using (exists (select 1 from public.obras o
+                 where o.id = orcamentos.obra_id and o.usuario_id = (select auth.uid())));
+grant delete on public.obras, public.orcamentos to authenticated;
+
+-- T35 — Dados do responsável técnico no orçamento (RN-32). Opcionais.
+alter table public.orcamentos
+  add column if not exists responsavel_tecnico   text,
+  add column if not exists registro_profissional text,
+  add column if not exists orgao                 text;
+
+-- Duplicar passa a copiar também os dados do responsável
+create or replace function public.duplicar_orcamento(p_orcamento_id bigint, p_nome text)
+returns bigint
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_orig       public.orcamentos%rowtype;
+  v_novo       bigint;
+  v_etapa      record;
+  v_item       record;
+  v_nova_etapa bigint;
+begin
+  if p_nome is null or btrim(p_nome) = '' then
+    raise exception 'Informe o nome do orçamento';
+  end if;
+
+  select * into v_orig from public.orcamentos where id = p_orcamento_id;
+  if not found then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  insert into public.orcamentos (obra_id, nome, bdi, regime,
+                                 responsavel_tecnico, registro_profissional, orgao)
+  values (v_orig.obra_id, btrim(p_nome), v_orig.bdi, v_orig.regime,
+          v_orig.responsavel_tecnico, v_orig.registro_profissional, v_orig.orgao)
+  returning id into v_novo;
+
+  for v_etapa in
+    select * from public.etapas where orcamento_id = p_orcamento_id order by criado_em, id
+  loop
+    insert into public.etapas (orcamento_id, nome)
+    values (v_novo, v_etapa.nome)
+    returning id into v_nova_etapa;
+
+    for v_item in
+      select * from public.itens where etapa_id = v_etapa.id order by criado_em, id
+    loop
+      insert into public.itens (etapa_id, fonte, data_base, codigo, descricao, unidade,
+                                quantidade, preco_unitario, memoria_calculo)
+      values (v_nova_etapa, v_item.fonte, v_item.data_base, v_item.codigo, v_item.descricao,
+              v_item.unidade, v_item.quantidade, v_item.preco_unitario, v_item.memoria_calculo);
+    end loop;
+  end loop;
+
+  return v_novo;
+end;
+$$;

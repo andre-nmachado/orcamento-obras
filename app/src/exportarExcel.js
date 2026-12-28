@@ -7,13 +7,12 @@ const COLUNAS = [
   { titulo: 'Item', largura: 8 },
   { titulo: 'Fonte', largura: 12 },
   { titulo: 'Código', largura: 11 },
-  { titulo: 'Data-base', largura: 11 },
   { titulo: 'Descrição', largura: 50 },
   { titulo: 'Unid.', largura: 8 },
   { titulo: 'Quant.', largura: 13 },
-  { titulo: 'Preço unit. (R$)', largura: 16 },
-  { titulo: 'Preço unit. c/ BDI (R$)', largura: 20 },
-  { titulo: 'Total c/ BDI (R$)', largura: 18 },
+  { titulo: 'Preço unit. (R$)', largura: 13 },
+  { titulo: 'Preço unit. c/ BDI (R$)', largura: 13 },
+  { titulo: 'Total c/ BDI (R$)', largura: 15 },
 ]
 const AZUL = 'FF1F4E79'
 const AZUL_CLARO = 'FFE8F0F8'
@@ -27,7 +26,7 @@ export function nomeDoArquivo(orcamento, obra) {
   return `${limpo}.xlsx`
 }
 
-export async function gerarPlanilha({ orcamento, obra, bdi, etapas, itens, total }) {
+export async function gerarPlanilha({ orcamento, obra, bdi, etapas, itens, total, referencias, regimeTexto }) {
   const { default: ExcelJS } = await import('exceljs')
   const livro = new ExcelJS.Workbook()
   const aba = livro.addWorksheet('Orçamento', { views: [{ state: 'frozen', ySplit: 5 }] })
@@ -40,6 +39,8 @@ export async function gerarPlanilha({ orcamento, obra, bdi, etapas, itens, total
   aba.getCell('A3').font = { bold: true }
   aba.getCell('B3').value = Number(bdi) / 100
   aba.getCell('B3').numFmt = '0.00%'
+  if (regimeTexto) aba.getCell('C3').value = `Regime: ${regimeTexto}`
+  if (referencias) aba.getCell('A4').value = `Referências: ${referencias}`
 
   const cabecalho = aba.getRow(5)
   COLUNAS.forEach((c, i) => {
@@ -63,12 +64,12 @@ export async function gerarPlanilha({ orcamento, obra, bdi, etapas, itens, total
 
     const rEtapa = aba.getRow(linhaEtapa)
     rEtapa.getCell(1).value = String(etapa.numero)
-    rEtapa.getCell(5).value = etapa.nome.toUpperCase()
-    rEtapa.getCell(10).value = doEtapa.length
-      ? { formula: `SUM(J${primeira}:J${ultima})`, result: Number(etapa.subtotal) }
+    rEtapa.getCell(4).value = etapa.nome.toUpperCase()
+    rEtapa.getCell(9).value = doEtapa.length
+      ? { formula: `SUM(I${primeira}:I${ultima})`, result: Number(etapa.subtotal) }
       : 0
-    rEtapa.getCell(10).numFmt = MOEDA
-    for (let c = 1; c <= 10; c++) {
+    rEtapa.getCell(9).numFmt = MOEDA
+    for (let c = 1; c <= 9; c++) {
       const cel = rEtapa.getCell(c)
       cel.font = { bold: true, color: { argb: AZUL } }
       cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL_CLARO } }
@@ -81,30 +82,29 @@ export async function gerarPlanilha({ orcamento, obra, bdi, etapas, itens, total
       r.getCell(1).value = String(item.numero)
       r.getCell(2).value = item.fonte
       r.getCell(3).value = item.codigo || ''
-      r.getCell(4).value = item.data_base
-      r.getCell(5).value = item.descricao
-      r.getCell(6).value = item.unidade
-      r.getCell(7).value = Number(item.quantidade)
-      r.getCell(8).value = Number(item.preco_unitario)
-      r.getCell(9).value = { formula: `ROUND(H${linha}*(1+$B$3),2)`, result: Number(item.preco_com_bdi) }
-      r.getCell(10).value = { formula: `ROUND(G${linha}*I${linha},2)`, result: Number(item.total) }
-      r.getCell(7).numFmt = QUANTIDADE
+      r.getCell(4).value = item.descricao
+      r.getCell(5).value = item.unidade
+      r.getCell(6).value = Number(item.quantidade)
+      r.getCell(7).value = Number(item.preco_unitario)
+      r.getCell(8).value = { formula: `ROUND(G${linha}*(1+$B$3),2)`, result: Number(item.preco_com_bdi) }
+      r.getCell(9).value = { formula: `ROUND(F${linha}*H${linha},2)`, result: Number(item.total) }
+      r.getCell(6).numFmt = QUANTIDADE
+      r.getCell(7).numFmt = MOEDA
       r.getCell(8).numFmt = MOEDA
       r.getCell(9).numFmt = MOEDA
-      r.getCell(10).numFmt = MOEDA
-      r.getCell(5).alignment = { wrapText: true, vertical: 'top' }
-      for (let c = 1; c <= 10; c++) r.getCell(c).border = BORDAS
+      r.getCell(4).alignment = { wrapText: true, vertical: 'top' }
+      for (let c = 1; c <= 9; c++) r.getCell(c).border = BORDAS
       linha++
     }
   }
 
   const rTotal = aba.getRow(linha)
-  rTotal.getCell(9).value = 'TOTAL c/ BDI'
-  rTotal.getCell(10).value = linhasDasEtapas.length
-    ? { formula: linhasDasEtapas.map((l) => `J${l}`).join('+'), result: Number(total) }
+  rTotal.getCell(8).value = 'TOTAL c/ BDI'
+  rTotal.getCell(9).value = linhasDasEtapas.length
+    ? { formula: linhasDasEtapas.map((l) => `I${l}`).join('+'), result: Number(total) }
     : 0
-  rTotal.getCell(10).numFmt = MOEDA
-  for (let c = 1; c <= 10; c++) {
+  rTotal.getCell(9).numFmt = MOEDA
+  for (let c = 1; c <= 9; c++) {
     const cel = rTotal.getCell(c)
     cel.font = { bold: true, color: { argb: 'FFFFFFFF' } }
     cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL } }

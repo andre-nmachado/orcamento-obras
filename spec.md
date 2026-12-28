@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 1.1 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 1.3 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -54,10 +54,10 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 - BDI diferenciado (ex.: um BDI para serviços e outro para equipamentos/materiais)
 - Cadastro público de usuários (no MVP, o administrador cria as contas)
 - Perfis de usuário (ex.: usuário master), permissões e compartilhamento de obras
-- Exclusão de obras e orçamentos pelo sistema
+- Exclusão pelo sistema de obras e orçamentos que tenham conteúdo (só os vazios, RN-31)
 - Sub-etapas (ex.: 1.1.1)
 - Reordenar etapas e itens, ou mover item entre etapas
-- Exportação para PDF
+- Arquivo PDF gerado pelo próprio sistema (o PDF sai pela impressão do navegador, RN-33)
 - Edição direta nas células da planilha, copiar/colar do Excel e arrastar linhas
 - Cronograma físico-financeiro e curva S
 - Controle de saldo e de gastos da obra
@@ -113,14 +113,14 @@ Campos marcados com **\*** são obrigatórios.
 
 O orçamento é exibido como uma **planilha orçamentária**, com estas colunas, nesta ordem:
 
-Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
+Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento) e, no cabeçalho, *(v1.3, RN-34)* **Referências: Cotação 11/2026 · SINAPI 10/2026**:
 
-| Item | Fonte | Código | Data-base | Descrição | Unid. | Quant. | Preço unit. (R$) | Preço unit. c/ BDI (R$) | Total c/ BDI (R$) |
-|---|---|---|---|---|---|---|---|---|---|
-| **1** | | | | **SERVIÇOS PRELIMINARES** | | | | | **2.565,00** |
-| 1.1 | SINAPI | EX001 (código fictício) | 10/2026 | Limpeza de calçada | m² | 500,00 | 2,50 | 3,13 | 1.565,00 |
-| 1.2 | Cotação | | 11/2026 | Placa de obra | un | 1,00 | 800,00 | 1.000,00 | 1.000,00 |
-| | | | | | | | | **TOTAL c/ BDI** | **2.565,00** |
+| Item | Fonte | Código | Descrição | Unid. | Quant. | Preço unit. (R$) | Preço unit. c/ BDI (R$) | Total c/ BDI (R$) |
+|---|---|---|---|---|---|---|---|---|
+| **1** | | | **SERVIÇOS PRELIMINARES** | | | | | **2.565,00** |
+| 1.1 | SINAPI | EX001 (código fictício) | Limpeza de calçada | m² | 500,00 | 2,50 | 3,13 | 1.565,00 |
+| 1.2 | Cotação | | Placa de obra | un | 1,00 | 800,00 | 1.000,00 | 1.000,00 |
+| | | | | | | | **TOTAL c/ BDI** | **2.565,00** |
 
 - Cada **etapa** é uma linha em **negrito**, com o número, o nome em **MAIÚSCULAS** e o subtotal na coluna Total.
 - Os **itens** aparecem logo abaixo da sua etapa.
@@ -129,7 +129,8 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
 - **Preço unitário**, **preço unitário c/ BDI** e **total c/ BDI** são exibidos com **2 casas decimais**.
 - O **total sem BDI** não é exibido *(v0.7)*.
 - Tudo no formato brasileiro.
-- A **memória de cálculo** não é uma coluna: aparece ao abrir o item.
+- A **memória de cálculo** e *(v1.3)* a **data-base** do item não são colunas: aparecem ao abrir o item. As datas-base aparecem resumidas no cabeçalho (RN-34).
+- *(v1.3)* Os títulos das colunas podem quebrar em duas linhas, para as colunas ficarem estreitas.
 - Acima da planilha, à **direita**, fica o botão **"+ Adicionar"** (RN-19).
 - Fora do escopo: digitar direto nas células, copiar/colar do Excel e arrastar linhas (versão 2).
 
@@ -150,7 +151,7 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
 - **RN-11** — Valores monetários são exibidos no formato brasileiro, com 2 casas decimais (ex.: R$ 1.250,00).
 - **RN-12** — As contas de usuário são criadas apenas pelo administrador. Não há cadastro público no MVP.
 - **RN-13** — O usuário pode editar obras, orçamentos, etapas e itens.
-- **RN-14** — Obras e orçamentos não podem ser excluídos pelo sistema no MVP; a exclusão é feita apenas pelo administrador, diretamente no banco de dados.
+- **RN-14** — *(atualizada na v1.2, ver RN-31)* Obras e orçamentos **com conteúdo** não podem ser excluídos pelo sistema; essa exclusão é feita apenas pelo administrador, diretamente no banco de dados.
 - **RN-15** — A tela do orçamento tem **aparência de planilha orçamentária**, conforme o layout da seção 5.1. Criar e editar etapas e itens é feito por formulário (não se digita direto nas células).
 - **RN-16** — A data-base do item deve estar no formato **MM/AAAA**, com mês de 01 a 12 (ex.: 10/2026). Outros formatos ("out/2026", "10/26") são recusados.
 - **RN-17** — A quantidade é exibida com todas as casas decimais informadas (mínimo 2), para que a conta quantidade × preço unitário possa ser conferida com os valores da tela.
@@ -167,6 +168,10 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
 - **RN-28** — *(v1.1)* O botão **"Curva ABC"** mostra os serviços do orçamento do maior para o menor **total c/ BDI**, com o percentual de cada um e o percentual acumulado. Itens com a **mesma fonte e o mesmo código** (mesmo em etapas diferentes) são somados numa linha só; itens sem código ficam sozinhos. A classe vem do acumulado **antes** da linha: menos de 80% → **A**; menos de 95% → **B**; o restante → **C** (assim a classe A sempre cobre pelo menos 80% do valor). Empate de total: ordem alfabética da descrição. Os percentuais aparecem com 2 casas. Nada é gravado.
 - **RN-29** — *(v1.1)* O botão **"Comparar regimes"** calcula o total do orçamento nos dois regimes, com um **BDI para cada regime** informado na hora (os dois começam com o BDI do orçamento; mesmas regras de validação da RN-20). Itens com fonte SINAPI cujo código está na base usam o preço **atual** da base em cada regime; os demais itens usam o próprio preço nos dois. As contas são as da RN-20 (ARRED de 2 casas no preço c/ BDI e no total do item). O resultado mostra a data-base, os dois totais, qual regime é mais vantajoso e a diferença, quantos itens foram comparados pelo SINAPI e os números dos que ficaram com o mesmo preço. Nada é gravado: o BDI, o regime e os itens do orçamento não mudam.
 - **RN-30** — *(v1.1)* O botão **"Atualizar preços SINAPI"** mostra antes uma **prévia** dos itens com fonte SINAPI: preço e data-base atuais, preço e data-base novos (pelo regime do orçamento) e a situação — "Será atualizado", "Já atualizado", "Código não encontrado na base" ou "Sem preço na base". Só depois de o usuário confirmar, os itens "Será atualizado" recebem o preço e a data-base da base atual; os demais não mudam. A tela recomenda duplicar o orçamento antes (RN-22). Só é possível atualizar orçamentos do próprio usuário (RN-10).
+- **RN-31** — *(v1.2)* O usuário pode **excluir** pelo sistema um **orçamento sem nenhuma etapa** e uma **obra sem nenhum orçamento**, depois de confirmar. O próprio banco recusa a exclusão de orçamento com etapa ("Não é possível excluir: o orçamento tem etapas") e de obra com orçamento ("Não é possível excluir: a obra tem orçamentos"). Só é possível excluir o que é do próprio usuário (RN-10).
+- **RN-32** — *(v1.2)* Cada orçamento pode ter, opcionalmente, **responsável técnico**, **registro profissional** (CREA/CAU) e **órgão ou empresa**, editados no cabeçalho do orçamento ("Editar dados"). Duplicar um orçamento copia também esses dados (RN-22).
+- **RN-33** — *(v1.2)* O botão **"Imprimir / PDF"** abre a impressão do navegador já formatada em **A4 paisagem**, de onde o usuário imprime ou escolhe "Salvar como PDF". A impressão mostra: órgão (se informado), título "PLANILHA ORÇAMENTÁRIA", obra e endereço, orçamento, regime, BDI, responsável técnico e registro, data de emissão, a planilha com os mesmos valores da tela (com o cabeçalho da tabela repetido em cada página) e, no fim, linha de assinatura com nome e registro do responsável. Botões, campos, janelas e memórias de cálculo não aparecem.
+- **RN-34** — *(v1.3)* A planilha **não tem coluna de data-base**. Cada item continua guardando a própria data-base (RN-03), que aparece ao abrir o item. O cabeçalho do orçamento mostra uma linha **"Referências:"** com cada fonte usada e suas datas-base, uma vez só: fontes em ordem alfabética (sem diferenciar maiúsculas) e, para cada fonte, as datas da mais antiga para a mais nova — ex.: "GOINFRA 09/2026 · SINAPI 10/2026 e 11/2026". Se o orçamento não tem itens, a linha não aparece. Vale para a tela, a impressão (RN-33) e o Excel (RN-23), que passa a ter a linha de referências e o regime no cabeçalho e não tem mais a coluna Data-base.
 
 ---
 
@@ -311,7 +316,7 @@ então ele vê a etapa "1. Serviços Preliminares" com subtotal de R$ 1.250,00 e
 **CA-6.4 — aparência de planilha**
 Dado o orçamento R00 com a etapa "Serviços Preliminares" e os itens 1.1 (Limpeza de calçada, R$ 1.250,00) e 1.2 (Placa de obra, R$ 800,00),
 quando o André abre o R00,
-então ele vê uma tabela com as colunas Item, Fonte, Código, Data-base, Descrição, Unid., Quant., Preço unit. (R$), Preço unit. c/ BDI (R$) e Total c/ BDI (R$); a linha "1 — SERVIÇOS PRELIMINARES — 2.050,00" em negrito; as linhas 1.1 e 1.2 abaixo dela; e a linha final "TOTAL c/ BDI — 2.050,00" em negrito (com BDI de 0%).
+então ele vê uma tabela com as colunas Item, Fonte, Código, Descrição, Unid., Quant., Preço unit. (R$), Preço unit. c/ BDI (R$) e Total c/ BDI (R$) *(sem Data-base desde a v1.3)*; a linha "1 — SERVIÇOS PRELIMINARES — 2.050,00" em negrito; as linhas 1.1 e 1.2 abaixo dela; e a linha final "TOTAL c/ BDI — 2.050,00" em negrito (com BDI de 0%).
 
 **CA-6.3 — obra sem orçamentos**
 Dado que a obra "Parque Mutirama" não tem orçamentos,
@@ -537,6 +542,86 @@ então o botão diz "Nada a atualizar" e fica desativado.
 Dado que a Maria tem um orçamento,
 quando um pedido para atualizar os preços desse orçamento é feito com o login do André,
 então o banco recusa com "Orçamento não encontrado" e nada muda.
+
+
+### 14. Excluir obra e orçamento vazios (v1.2)
+**CA-14.1 — excluir orçamento vazio**
+Dado a obra com o orçamento "R99" sem nenhuma etapa,
+quando o André clica em "Excluir" no R99 e confirma,
+então o R99 some da lista.
+
+**CA-14.2 — orçamento com etapa**
+Dado o orçamento "R98" com uma etapa (mesmo sem itens),
+quando o André clica em "Excluir" e confirma,
+então o sistema mostra "Não é possível excluir: o orçamento tem etapas" e o R98 continua na lista.
+
+**CA-14.3 — cancelar**
+Dado o orçamento R99 vazio,
+quando o André clica em "Excluir" e cancela a confirmação,
+então nada é excluído.
+
+**CA-14.4 — excluir obra vazia**
+Dado a obra "Obra Teste Exclusão" sem nenhum orçamento,
+quando o André clica em "Excluir" e confirma,
+então a obra some da lista "Minhas obras".
+
+**CA-14.5 — obra com orçamento**
+Dado uma obra com pelo menos um orçamento,
+quando o André clica em "Excluir" e confirma,
+então o sistema mostra "Não é possível excluir: a obra tem orçamentos" e a obra continua na lista.
+
+**CA-14.6 — dados de outro usuário**
+Dado que a Maria tem uma obra vazia e um orçamento vazio,
+quando um pedido para excluí-los é feito com o login do André,
+então nada é excluído.
+
+### 15. Responsável técnico e impressão (v1.2)
+**CA-15.1 — dados do responsável**
+Dado o orçamento R00 aberto,
+quando o André clica em "Editar dados", informa "André Naves Machado", "CREA-GO 12345/D" e "Prefeitura de Goiânia" e salva,
+então o cabeçalho mostra os três dados e, ao sair e abrir de novo, eles continuam lá.
+
+**CA-15.2 — duplicar copia os dados**
+Dado o R00 com os dados do CA-15.1,
+quando o André duplica o R00 como "R01",
+então o R01 mostra o mesmo responsável, registro e órgão.
+
+**CA-15.3 — imprimir / PDF**
+Dado o R00 com os dados do CA-15.1,
+quando o André clica em "Imprimir / PDF",
+então a pré-visualização sai em A4 paisagem com "PREFEITURA DE GOIÂNIA", "PLANILHA ORÇAMENTÁRIA", obra, orçamento, regime, BDI, responsável, registro e data de emissão no topo; a planilha com os mesmos valores e TOTAL c/ BDI da tela; o cabeçalho da tabela repetido em cada página; a assinatura no fim; e nenhum botão, campo ou memória de cálculo.
+
+**CA-15.4 — sem responsável**
+Dado um orçamento sem os dados do responsável,
+quando o André imprime,
+então o topo mostra "Responsável técnico: (não informado)" e a assinatura sai com "Responsável técnico" embaixo da linha.
+
+
+### 16. Referências no cabeçalho (v1.3)
+**CA-16.1 — uma fonte, uma data**
+Dado o orçamento "R00 – Reforma completa" da obra Praça Demonstração (itens SINAPI 11/2026 e um item de Cotação 11/2026),
+quando o André o abre,
+então o cabeçalho mostra "Referências: Cotação 11/2026 · SINAPI 11/2026" e a planilha não tem a coluna Data-base.
+
+**CA-16.2 — várias fontes e datas**
+Dado esse orçamento,
+quando o André adiciona um item com fonte "GOINFRA" e data-base 09/2026 e altera a data-base de um item SINAPI para 10/2026,
+então o cabeçalho mostra "Referências: Cotação 11/2026 · GOINFRA 09/2026 · SINAPI 10/2026 e 11/2026".
+
+**CA-16.3 — data-base ao abrir o item**
+Dado o orçamento aberto,
+quando o André clica num item,
+então aparecem a data-base e a memória de cálculo do item.
+
+**CA-16.4 — impressão e Excel**
+Dado o orçamento do CA-16.2,
+quando o André imprime e exporta para Excel,
+então os dois trazem a mesma linha de referências no topo, sem a coluna Data-base, e o TOTAL c/ BDI do Excel é igual ao da tela.
+
+**CA-16.5 — títulos estreitos**
+Dado o orçamento aberto numa tela de computador,
+quando a planilha carrega,
+então os títulos "Preço unit. (R$)", "Preço unit. c/ BDI (R$)" e "Total c/ BDI (R$)" quebram em duas linhas e a planilha cabe sem rolar para o lado.
 
 ---
 

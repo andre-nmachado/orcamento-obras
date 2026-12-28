@@ -93,6 +93,21 @@ function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
     setVersao(versao + 1)
   }
 
+  // T34: excluir orçamento vazio (o banco recusa se tiver etapas)
+  async function excluir(orc) {
+    setErro('')
+    if (!window.confirm(`Excluir o orçamento ${orc.nome}? Só é possível excluir orçamentos sem etapas.`)) return
+    const { error, count } = await supabase
+      .from('orcamentos').delete({ count: 'exact' }).eq('id', orc.id)
+    if (error) {
+      if (error.code === '23503') setErro('Não é possível excluir: o orçamento tem etapas')
+      else setErro('Erro ao excluir: ' + error.message)
+      return
+    }
+    if (count === 0) { setErro('Orçamento não encontrado'); return }
+    setVersao(versao + 1)
+  }
+
   return (
     <div>
       <button onClick={aoVoltar}>← Voltar para minhas obras</button>
@@ -134,7 +149,8 @@ function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
                 <td>
                   <button onClick={() => iniciarEdicao(orc)}>Editar</button>{' '}
                   <button onClick={() => iniciarDuplicacao(orc)}>Duplicar</button>{' '}
-                  <button onClick={() => aoAbrirOrcamento(orc)}>Abrir</button>
+                  <button onClick={() => aoAbrirOrcamento(orc)}>Abrir</button>{' '}
+                  <button onClick={() => excluir(orc)}>Excluir</button>
                 </td>
               </tr>
             ))}
