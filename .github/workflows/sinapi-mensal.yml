@@ -1,10 +1,11 @@
-# T30: confere todo dia se saiu SINAPI novo e, se saiu, importa para o banco.
+# T30: quando um ZIP do SINAPI entra na pasta dados/ (git push), importa para o banco.
 name: SINAPI mensal
 
 on:
-  schedule:
-    - cron: '17 12 * * *'   # todo dia às 09:17 de Brasília
-  workflow_dispatch: {}       # botão "Run workflow" para rodar na hora
+  push:
+    paths:
+      - 'dados/SINAPI-*-formato-xlsx.zip'
+  workflow_dispatch: {}       # botão "Run workflow" para rodar de novo, se precisar
 
 jobs:
   importar:

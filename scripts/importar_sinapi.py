@@ -1,22 +1,22 @@
-"""T30: importação automática mensal do SINAPI (composições de Goiás).
+"""T30: importação do SINAPI (composições de Goiás) — semiautomática.
 
-Roda no GitHub Actions. Passos:
-1. Descobre qual data-base está hoje no banco.
-2. Tenta baixar o mês seguinte no site da Caixa. Se ainda não foi publicado, para sem erro.
-3. Extrai as composições de Goiás (não desonerado e desonerado) e confere o arquivo.
-4. Manda tudo para a função sinapi_importar, que troca a base de uma vez só.
+Como funciona:
+1. O André baixa o ZIP do mês no site da Caixa (a Caixa não aceita downloads por robôs).
+2. Coloca o ZIP na pasta dados/ do projeto e dá git push.
+3. O GitHub roda este programa: pega o ZIP mais recente da pasta dados/, extrai Goiás,
+   confere e manda para a função sinapi_importar, que troca a base de uma vez só.
 
-Qualquer problema faz o processo FALHAR com mensagem clara (o GitHub avisa por e-mail).
+Qualquer problema faz o processo FALHAR com mensagem clara (o GitHub avisa por e-mail)
+e a base antiga continua intacta.
 Segredos (nunca no código): SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, guardados no GitHub.
 """
-import io, json, os, re, sys, zipfile
-from datetime import date
+import glob, io, json, os, re, sys, zipfile
 
 import openpyxl
 import requests
 
 UF = 'GO'
-URL_CAIXA = 'https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-{ano}-{mes:02d}-formato-xlsx.zip'
+PASTA = 'dados'
 MINIMO_COMPOSICOES = 5000
 
 SUPABASE_URL = os.environ['SUPABASE_URL'].rstrip('/')
@@ -32,32 +32,23 @@ def falhar(msg):
     sys.exit(1)
 
 
+def arquivo_mais_recente():
+    arquivos = []
+    for caminho in glob.glob(os.path.join(PASTA, '*.zip')):
+        m = re.search(r'SINAPI-(\d{4})-(\d{2})-formato-xlsx\.zip$', os.path.basename(caminho))
+        if m:
+            arquivos.append((int(m.group(1)), int(m.group(2)), caminho))
+    if not arquivos:
+        falhar(f'nenhum arquivo SINAPI-AAAA-MM-formato-xlsx.zip na pasta {PASTA}/')
+    return max(arquivos)
+
+
 def data_base_atual():
     r = requests.get(f'{SUPABASE_URL}/rest/v1/sinapi_composicoes?select=data_base&limit=1',
                      headers=CABECALHOS, timeout=30)
     r.raise_for_status()
     dados = r.json()
     return dados[0]['data_base'] if dados else None
-
-
-def proximo_mes(data_base):
-    if data_base is None:  # banco vazio: começa pelo mês passado
-        hoje = date.today()
-        return (hoje.year, hoje.month - 1) if hoje.month > 1 else (hoje.year - 1, 12)
-    mes, ano = map(int, data_base.split('/'))
-    return (ano, mes + 1) if mes < 12 else (ano + 1, 1)
-
-
-def baixar(ano, mes):
-    url = URL_CAIXA.format(ano=ano, mes=mes)
-    print(f'Baixando {url}')
-    r = requests.get(url, timeout=300, headers={'User-Agent': 'orcamento-obras/1.0'})
-    if r.status_code == 404:
-        return None
-    r.raise_for_status()
-    if not r.content.startswith(b'PK'):
-        falhar('o arquivo baixado não é um ZIP (o site da Caixa pode ter mudado)')
-    return r.content
 
 
 def ler_aba(livro, aba):
@@ -130,25 +121,33 @@ def conferir(linhas):
         falhar('há composições sem descrição ou unidade')
 
 
+def mes_ano(data_base):
+    mes, ano = map(int, data_base.split('/'))
+    return (ano, mes)
+
+
 def main():
+    ano, mes, caminho = arquivo_mais_recente()
+    print(f'Arquivo: {caminho}')
     atual = data_base_atual()
     print(f'Data-base no banco: {atual or "(vazio)"}')
-    ano, mes = proximo_mes(atual)
-    conteudo = baixar(ano, mes)
-    if conteudo is None:
-        print(f'SINAPI {mes:02d}/{ano} ainda não foi publicado. Nada a fazer.')
-        return
-    data_base, linhas = extrair(conteudo)
+    if atual and mes_ano(atual) > (ano, mes):
+        falhar(f'o arquivo ({mes:02d}/{ano}) é mais antigo que a base atual ({atual})')
+
+    with open(caminho, 'rb') as f:
+        data_base, linhas = extrair(f.read())
     if data_base != f'{mes:02d}/{ano}':
-        falhar(f'o arquivo de {mes:02d}/{ano} diz ser de {data_base}')
+        falhar(f'o nome do arquivo diz {mes:02d}/{ano}, mas a planilha diz {data_base}')
     conferir(linhas)
+
     r = requests.post(f'{SUPABASE_URL}/rest/v1/rpc/sinapi_importar', headers=CABECALHOS,
                       data=json.dumps({'p_dados': linhas}), timeout=300)
     if r.status_code >= 300:
         falhar(f'o banco recusou a importação: {r.status_code} {r.text[:500]}')
     print(f'Importadas {r.json()} composições de {UF}, data-base {data_base}.')
-    exemplo = next(l for l in linhas if l['codigo'] == '94990') if any(l['codigo'] == '94990' for l in linhas) else linhas[0]
-    print(f'Conferência: {exemplo["codigo"]} = R$ {exemplo["preco_nao_desonerado"]} (não des.) / R$ {exemplo["preco_desonerado"]} (des.)')
+    exemplo = next((l for l in linhas if l['codigo'] == '94990'), linhas[0])
+    print(f'Conferência: {exemplo["codigo"]} = R$ {exemplo["preco_nao_desonerado"]} (não des.) / '
+          f'R$ {exemplo["preco_desonerado"]} (des.)')
 
 
 if __name__ == '__main__':
