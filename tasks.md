@@ -148,4 +148,10 @@
   - Função duplicar_orcamento no banco e botão "Duplicar" na lista de orçamentos da obra (RN-22).
   - **Pronto quando:** CA-9.1 a CA-9.5 passam.
 
-- [ ] **Pendência** — alerta do npm na biblioteca uuid (via exceljs). Risco baixo; aguardar versão nova da exceljs. Não usar npm audit fix --force.
+- [x] **Pendência** — alerta do npm na biblioteca uuid (via exceljs). Risco baixo; aguardar versão nova da exceljs. Não usar npm audit fix --force.
+
+- [x] **T28 — Base SINAPI e regime** (RN-24, RN-25) — Pronto quando: CA-12.1, CA-12.5 e CA-12.6 passam.
+
+- [x] **T29 — Busca no SINAPI** (RN-26) — Pronto quando: CA-12.2 a CA-12.4 passam.
+
+- [x] **T30 — Importação automática** (RN-27) — Pronto quando: a primeira importação roda pelo GitHub e CA-12.7 passa no mês seguinte.
