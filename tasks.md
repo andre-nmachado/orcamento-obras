@@ -154,4 +154,14 @@
 
 - [x] **T29 — Busca no SINAPI** (RN-26) — Pronto quando: CA-12.2 a CA-12.4 passam.
 
-- [ ] **T30 — Importação automática** (RN-27) — Pronto quando: a primeira importação roda pelo GitHub e CA-12.7 passa no mês seguinte.
+- [ ] **T30 — Importação semiautomática** (RN-27) — Pronto quando: CA-12.7 passa com o SINAPI 12/2026.
+
+---
+
+## Fase 10 — Análises (v1.1)
+
+- [X] **T31 — Curva ABC** (RN-28) — Função curva_abc no banco e botão "Curva ABC". Pronto quando: CA-13.1 e CA-13.2 passam.
+
+- [X] **T32 — Comparar regimes** (RN-29) — Função comparar_regimes no banco e botão "Comparar regimes". Pronto quando: CA-13.3 a CA-13.5 passam.
+
+- [X] **T33 — Atualizar preços SINAPI** (RN-30) — Funções previa_atualizacao_sinapi e atualizar_precos_sinapi no banco e botão "Atualizar preços SINAPI". Pronto quando: CA-13.6 a CA-13.10 passam.

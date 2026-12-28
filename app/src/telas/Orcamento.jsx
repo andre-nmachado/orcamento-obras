@@ -77,7 +77,15 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [resultadosSinapi, setResultadosSinapi] = useState([])
   const [buscandoSinapi, setBuscandoSinapi] = useState(false)
   const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
   const [versao, setVersao] = useState(0)
+
+  // Fase C: Curva ABC (T31), comparativo de regimes (T32) e atualização de preços (T33)
+  const [curvaAbc, setCurvaAbc] = useState([])
+  const [bdiNaoDesonerado, setBdiNaoDesonerado] = useState('')
+  const [bdiDesonerado, setBdiDesonerado] = useState('')
+  const [comparativo, setComparativo] = useState(null)
+  const [previa, setPrevia] = useState([])
 
   const [novaEtapa, setNovaEtapa] = useState('')
   const [editandoEtapaId, setEditandoEtapaId] = useState(null)
@@ -165,9 +173,59 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     }
   }
 
+  // ---------- Curva ABC (T31) ----------
+  async function abrirCurvaAbc() {
+    setErro(''); setAviso('')
+    const { data, error } = await supabase.rpc('curva_abc', { p_orcamento_id: orcamento.id })
+    if (error) { setErro('Erro ao gerar a Curva ABC: ' + error.message); return }
+    setCurvaAbc(data)
+    setJanela('abc')
+  }
+
+  // ---------- Comparativo de regimes (T32) ----------
+  function abrirComparativo() {
+    setErro(''); setAviso('')
+    setBdiNaoDesonerado(String(bdi))
+    setBdiDesonerado(String(bdi))
+    setComparativo(null)
+    setJanela('comparar')
+  }
+
+  async function comparar(evento) {
+    evento.preventDefault()
+    setErro('')
+    const problema = validarBdi(bdiNaoDesonerado) || validarBdi(bdiDesonerado)
+    if (problema) { setErro(problema); return }
+    const { data, error } = await supabase.rpc('comparar_regimes', {
+      p_orcamento_id: orcamento.id,
+      p_bdi_nao_desonerado: bdiNaoDesonerado,
+      p_bdi_desonerado: bdiDesonerado,
+    })
+    if (error) { setErro('Erro no comparativo: ' + error.message); return }
+    setComparativo(data[0])
+  }
+
+  // ---------- Atualizar preços SINAPI (T33) ----------
+  async function abrirAtualizacao() {
+    setErro(''); setAviso('')
+    const { data, error } = await supabase.rpc('previa_atualizacao_sinapi', { p_orcamento_id: orcamento.id })
+    if (error) { setErro('Erro ao preparar a atualização: ' + error.message); return }
+    setPrevia(data)
+    setJanela('atualizar')
+  }
+
+  async function confirmarAtualizacao() {
+    setErro('')
+    const { data, error } = await supabase.rpc('atualizar_precos_sinapi', { p_orcamento_id: orcamento.id })
+    if (error) { setErro('Erro ao atualizar os preços: ' + error.message); return }
+    fecharJanela()
+    setAviso(`${data} ${data === 1 ? 'item atualizado' : 'itens atualizados'} para a base SINAPI atual.`)
+    setVersao(versao + 1)
+  }
+
   // ---------- Menu e janela (T21) ----------
   function abrirJanela(tipo) {
-    setErro('')
+    setErro(''); setAviso('')
     setMenuAberto(false)
     setJanela(tipo)
   }
@@ -204,6 +262,9 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     setTermoSinapi('')
     setResultadosSinapi([])
     setJanela(null)
+    setCurvaAbc([])
+    setComparativo(null)
+    setPrevia([])
     setNovaEtapa('')
     setEditandoItem(null)
     setNovoItem(ITEM_VAZIO)
@@ -335,9 +396,13 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
         </select>
       </p>
       {erro && !janela && <p style={{ color: 'red' }}>{erro}</p>}
+      {aviso && !janela && <p className="aviso">{aviso}</p>}
 
       <div className="planilha-area">
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+        <button onClick={abrirCurvaAbc} disabled={itens.length === 0}>Curva ABC</button>
+        <button onClick={abrirComparativo} disabled={itens.length === 0}>Comparar regimes</button>
+        <button onClick={abrirAtualizacao} disabled={itens.length === 0}>Atualizar preços SINAPI</button>
         <button onClick={baixarExcel}>Exportar Excel</button>
         <div style={{ position: 'relative' }}>
           <button onClick={() => setMenuAberto(!menuAberto)}>+ Adicionar</button>
@@ -443,7 +508,137 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
       {janela && (
         <div style={fundoJanela}>
-          <div style={caixaJanela}>
+          <div style={['abc', 'atualizar'].includes(janela) ? { ...caixaJanela, width: 960 } : caixaJanela}>
+            {janela === 'abc' && (
+              <>
+                <h3 style={{ marginTop: 0 }}>Curva ABC — {orcamento.nome}</h3>
+                <p><small>Valores com BDI. Serviços com a mesma fonte e o mesmo código foram somados.
+                  Classe A: até 80% do total · B: de 80% a 95% · C: o restante.</small></p>
+                <div className="planilha-area">
+                  <table className="planilha">
+                    <thead>
+                      <tr>
+                        <th>#</th><th>Fonte</th><th>Código</th><th>Descrição</th><th>Unid.</th>
+                        <th className="num">Quant.</th><th className="num">Total c/ BDI (R$)</th>
+                        <th className="num">%</th><th className="num">% acum.</th><th>Classe</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {curvaAbc.map((g) => (
+                        <tr key={g.posicao} className={'classe-' + g.classe.toLowerCase()}>
+                          <td>{g.posicao}</td>
+                          <td>{g.fonte}</td>
+                          <td>{g.codigo}</td>
+                          <td>{g.descricao}</td>
+                          <td>{g.unidade}</td>
+                          <td className="num">{formatarQuantidade(g.quantidade)}</td>
+                          <td className="num">{formatarNumero(g.total)}</td>
+                          <td className="num">{formatarNumero(g.percentual)}</td>
+                          <td className="num">{formatarNumero(g.acumulado)}</td>
+                          <td><b>{g.classe}</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{ marginTop: 16 }}>
+                  <button type="button" onClick={fecharJanela}>Fechar</button>
+                </div>
+              </>
+            )}
+
+            {janela === 'comparar' && (
+              <form onSubmit={comparar}>
+                <h3 style={{ marginTop: 0 }}>Comparar regimes</h3>
+                <p><small>Usa os preços da base SINAPI atual nos dois regimes. Itens que não são do SINAPI
+                  (ou cujo código não está na base) entram com o próprio preço nos dois.</small></p>
+                {erro && <p style={{ color: 'red' }}>{erro}</p>}
+                <p>BDI não desonerado (%)</p>
+                <input type="number" step="any" value={bdiNaoDesonerado}
+                       onChange={(e) => setBdiNaoDesonerado(e.target.value)} style={{ width: 100 }} autoFocus />
+                <p>BDI desonerado (%)</p>
+                <input type="number" step="any" value={bdiDesonerado}
+                       onChange={(e) => setBdiDesonerado(e.target.value)} style={{ width: 100 }} />
+                <div style={{ marginTop: 16 }}>
+                  <button type="submit">Comparar</button>{' '}
+                  <button type="button" onClick={fecharJanela}>Fechar</button>
+                </div>
+
+                {comparativo && (
+                  <div className="resultado-comparativo">
+                    <p>Base SINAPI: <b>{comparativo.data_base}</b></p>
+                    <p>Não desonerado: <b>R$ {formatarNumero(comparativo.total_nao_desonerado)}</b></p>
+                    <p>Desonerado: <b>R$ {formatarNumero(comparativo.total_desonerado)}</b></p>
+                    <p>
+                      {Number(comparativo.diferenca) === 0
+                        ? 'Os dois regimes dão o mesmo total.'
+                        : <>Mais vantajoso: <b>{Number(comparativo.diferenca) < 0 ? 'desonerado' : 'não desonerado'}</b>
+                            {' '}(diferença de R$ {formatarNumero(Math.abs(comparativo.diferenca))})</>}
+                    </p>
+                    <p><small>
+                      {comparativo.itens_comparados} {comparativo.itens_comparados === 1 ? 'item comparado' : 'itens comparados'} pelo SINAPI.
+                      {comparativo.itens_nao_comparados.length > 0 &&
+                        ` Com o mesmo preço nos dois: ${comparativo.itens_nao_comparados.join(', ')}.`}
+                    </small></p>
+                  </div>
+                )}
+              </form>
+            )}
+
+            {janela === 'atualizar' && (
+              <>
+                <h3 style={{ marginTop: 0 }}>Atualizar preços SINAPI</h3>
+                {erro && <p style={{ color: 'red' }}>{erro}</p>}
+                {previa.length === 0 ? (
+                  <p>Este orçamento não tem itens com fonte SINAPI.</p>
+                ) : (
+                  <>
+                    <p>
+                      Regime do orçamento: <b>{regime === 'desonerado' ? 'desonerado' : 'não desonerado'}</b>.
+                      Os itens marcados "Será atualizado" recebem o preço e a data-base da base atual.
+                      <b> Dica:</b> duplique o orçamento antes (ex.: R01) para guardar os preços antigos.
+                    </p>
+                    <div className="planilha-area">
+                      <table className="planilha">
+                        <thead>
+                          <tr>
+                            <th>Item</th><th>Código</th><th>Descrição</th>
+                            <th className="num">Preço atual (R$)</th><th>Data-base</th>
+                            <th className="num">Preço novo (R$)</th><th>Data-base nova</th><th>Situação</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {previa.map((p) => (
+                            <tr key={p.item_id} className={p.situacao === 'Será atualizado' ? 'linha-item aberto' : 'linha-item'}>
+                              <td>{p.numero}</td>
+                              <td>{p.codigo}</td>
+                              <td>{p.descricao}</td>
+                              <td className="num">{formatarNumero(p.preco_atual)}</td>
+                              <td>{p.data_base_atual}</td>
+                              <td className="num">{p.preco_novo === null ? '—' : formatarNumero(p.preco_novo)}</td>
+                              <td>{p.data_base_nova || '—'}</td>
+                              <td>{p.situacao}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+                <div style={{ marginTop: 16 }}>
+                  {(() => {
+                    const qtd = previa.filter((p) => p.situacao === 'Será atualizado').length
+                    return (
+                      <button type="button" onClick={confirmarAtualizacao} disabled={qtd === 0}>
+                        {qtd === 0 ? 'Nada a atualizar' : `Atualizar ${qtd} ${qtd === 1 ? 'item' : 'itens'}`}
+                      </button>
+                    )
+                  })()}{' '}
+                  <button type="button" onClick={fecharJanela}>Cancelar</button>
+                </div>
+              </>
+            )}
+
             {janela === 'etapa' && (
               <form onSubmit={criarEtapa}>
                 <h3 style={{ marginTop: 0 }}>Nova etapa</h3>

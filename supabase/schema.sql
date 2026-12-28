@@ -391,3 +391,188 @@ end;
 $$;
 revoke execute on function public.sinapi_importar(jsonb) from public, anon, authenticated;
 grant  execute on function public.sinapi_importar(jsonb) to service_role;
+
+-- ===== Fase C (T31–T33), spec v1.1 =====
+-- ============================================================
+-- Fase C (spec v1.1): Curva ABC, comparativo de regimes e atualização de preços SINAPI
+-- Rodar uma vez no SQL Editor do Supabase. Nada aqui grava totais: tudo é calculado (RN-07).
+-- ============================================================
+
+-- T31 — Curva ABC (RN-28)
+-- Agrupa o mesmo serviço (fonte + código) de etapas diferentes; itens sem código ficam sozinhos.
+-- Classe pela soma dos grupos ANTERIORES: < 80% → A; < 95% → B; senão → C.
+create or replace function public.curva_abc(p_orcamento_id bigint)
+returns table (
+  posicao integer, fonte text, codigo text, descricao text, unidade text,
+  quantidade numeric, total numeric, percentual numeric, acumulado numeric, classe text
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  with grupos as (
+    select
+      min(ic.fonte)      as fonte,
+      min(ic.codigo)     as codigo,
+      min(ic.descricao)  as descricao,
+      min(ic.unidade)    as unidade,
+      sum(ic.quantidade) as quantidade,
+      sum(ic.total)      as total
+    from public.itens_calculados ic
+    where ic.orcamento_id = p_orcamento_id
+    group by case when nullif(btrim(ic.codigo), '') is null
+                  then 'item:' || ic.id
+                  else 'cod:' || upper(btrim(ic.fonte)) || '|' || btrim(ic.codigo) end
+  ),
+  ordenados as (
+    select g.*,
+           row_number() over (order by g.total desc, g.descricao) as pos,
+           sum(g.total) over () as total_geral
+    from grupos g
+  ),
+  acumulados as (
+    select o.*,
+           sum(o.total) over (order by o.pos) as soma_ate_aqui
+    from ordenados o
+  )
+  select
+    a.pos::integer,
+    a.fonte, a.codigo, a.descricao, a.unidade, a.quantidade, a.total,
+    round(a.total * 100 / nullif(a.total_geral, 0), 2),
+    round(a.soma_ate_aqui * 100 / nullif(a.total_geral, 0), 2),
+    case
+      when (a.soma_ate_aqui - a.total) * 100 / nullif(a.total_geral, 0) < 80 then 'A'
+      when (a.soma_ate_aqui - a.total) * 100 / nullif(a.total_geral, 0) < 95 then 'B'
+      else 'C'
+    end
+  from acumulados a
+  order by a.pos;
+$$;
+revoke execute on function public.curva_abc(bigint) from public, anon;
+grant  execute on function public.curva_abc(bigint) to authenticated;
+
+-- T32 — Comparativo de regimes (RN-29)
+-- Itens SINAPI encontrados na base usam o preço atual de cada regime; os demais mantêm o próprio preço.
+-- Mesmas contas da planilha: ARRED(preço × (1 + BDI/100); 2) e ARRED(quantidade × preço c/ BDI; 2).
+create or replace function public.comparar_regimes(
+  p_orcamento_id bigint, p_bdi_nao_desonerado numeric, p_bdi_desonerado numeric)
+returns table (
+  total_nao_desonerado numeric, total_desonerado numeric, diferenca numeric,
+  data_base text, itens_comparados integer, itens_nao_comparados text[]
+)
+language plpgsql
+stable
+security invoker
+set search_path = public
+as $$
+begin
+  if p_bdi_nao_desonerado is null or p_bdi_desonerado is null then
+    raise exception 'Informe o BDI dos dois regimes';
+  end if;
+  if p_bdi_nao_desonerado < 0 or p_bdi_desonerado < 0 then
+    raise exception 'O BDI não pode ser negativo';
+  end if;
+  if p_bdi_nao_desonerado <> round(p_bdi_nao_desonerado, 2) or p_bdi_desonerado <> round(p_bdi_desonerado, 2) then
+    raise exception 'O BDI deve ter no máximo 2 casas decimais';
+  end if;
+  if not exists (select 1 from public.orcamentos where id = p_orcamento_id) then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  -- diferenca = desonerado − não desonerado (negativo: o desonerado sai mais barato)
+  return query
+  with precos as (
+    select
+      ic.numero_etapa, ic.numero_item, ic.numero, ic.quantidade,
+      (s.codigo is not null and s.preco_nao_desonerado is not null and s.preco_desonerado is not null) as achou,
+      coalesce(s.preco_nao_desonerado, ic.preco_unitario) as preco_nd,
+      coalesce(s.preco_desonerado,     ic.preco_unitario) as preco_d
+    from public.itens_calculados ic
+    left join public.sinapi_composicoes s
+      on upper(btrim(ic.fonte)) = 'SINAPI'
+     and s.codigo = btrim(ic.codigo)
+     and s.preco_nao_desonerado is not null
+     and s.preco_desonerado is not null
+    where ic.orcamento_id = p_orcamento_id
+  )
+  ,
+  totais as (
+    select
+      coalesce(sum(round(p.quantidade * round(p.preco_nd * (1 + p_bdi_nao_desonerado / 100), 2), 2)), 0) as t_nd,
+      coalesce(sum(round(p.quantidade * round(p.preco_d  * (1 + p_bdi_desonerado     / 100), 2), 2)), 0) as t_d,
+      (count(*) filter (where p.achou))::integer as comparados,
+      coalesce(array_agg(p.numero order by p.numero_etapa, p.numero_item) filter (where not p.achou), '{}') as fora
+    from precos p
+  )
+  select t.t_nd, t.t_d, t.t_d - t.t_nd,
+         (select min(sc.data_base) from public.sinapi_composicoes sc),
+         t.comparados, t.fora
+  from totais t;
+end;
+$$;
+revoke execute on function public.comparar_regimes(bigint, numeric, numeric) from public, anon;
+grant  execute on function public.comparar_regimes(bigint, numeric, numeric) to authenticated;
+
+-- T33 — Atualizar preços para a base SINAPI atual (RN-30)
+-- 1) Prévia: o que vai mudar, sem gravar nada.
+create or replace function public.previa_atualizacao_sinapi(p_orcamento_id bigint)
+returns table (
+  item_id bigint, numero text, codigo text, descricao text,
+  preco_atual numeric, data_base_atual text,
+  preco_novo numeric, data_base_nova text, situacao text
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select
+    ic.id, ic.numero, ic.codigo, ic.descricao,
+    ic.preco_unitario, ic.data_base,
+    case o.regime when 'desonerado' then s.preco_desonerado else s.preco_nao_desonerado end,
+    s.data_base,
+    case
+      when s.codigo is null then 'Código não encontrado na base'
+      when (case o.regime when 'desonerado' then s.preco_desonerado else s.preco_nao_desonerado end) is null
+        then 'Sem preço na base'
+      when (case o.regime when 'desonerado' then s.preco_desonerado else s.preco_nao_desonerado end) = ic.preco_unitario
+           and s.data_base = ic.data_base then 'Já atualizado'
+      else 'Será atualizado'
+    end
+  from public.itens_calculados ic
+  join public.orcamentos o on o.id = ic.orcamento_id
+  left join public.sinapi_composicoes s on s.codigo = btrim(ic.codigo)
+  where ic.orcamento_id = p_orcamento_id
+    and upper(btrim(ic.fonte)) = 'SINAPI'
+  order by ic.numero_etapa, ic.numero_item;
+$$;
+revoke execute on function public.previa_atualizacao_sinapi(bigint) from public, anon;
+grant  execute on function public.previa_atualizacao_sinapi(bigint) to authenticated;
+
+-- 2) Aplicar: grava preço e data-base nos itens "Será atualizado". Devolve quantos itens mudaram.
+create or replace function public.atualizar_precos_sinapi(p_orcamento_id bigint)
+returns integer
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_qtd integer;
+begin
+  if not exists (select 1 from public.orcamentos where id = p_orcamento_id) then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  update public.itens i
+     set preco_unitario = p.preco_novo,
+         data_base      = p.data_base_nova
+    from public.previa_atualizacao_sinapi(p_orcamento_id) p
+   where p.item_id = i.id
+     and p.situacao = 'Será atualizado';
+  get diagnostics v_qtd = row_count;
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.atualizar_precos_sinapi(bigint) from public, anon;
+grant  execute on function public.atualizar_precos_sinapi(bigint) to authenticated;

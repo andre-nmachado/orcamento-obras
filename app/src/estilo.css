@@ -213,3 +213,10 @@ table[border] thead th {
 .resultados-sinapi li:hover {
   background: #fffbe6;
 }
+/* Fase C: Curva ABC, comparativo e avisos */
+.aviso { color: #1b6e2e; background: #e8f5ea; padding: 8px 12px; border-radius: 6px; }
+.planilha tr.classe-a td:last-child { color: #b00020; }
+.planilha tr.classe-b td:last-child { color: #b26a00; }
+.planilha tr.classe-c td:last-child { color: #2e7d32; }
+.resultado-comparativo { margin-top: 16px; padding: 12px; border: 1px solid #ccc; border-radius: 6px; }
+.resultado-comparativo p { margin: 4px 0; }

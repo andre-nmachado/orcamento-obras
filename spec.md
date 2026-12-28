@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 1.0 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 1.1 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -48,7 +48,7 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 
 ## 4. Fora do escopo (versão 2 ou posterior)
 
-- Importação automática de tabelas SINAPI, ORSE e GOINFRA
+- Importação das tabelas ORSE e GOINFRA (o SINAPI já é importado, RN-27)
 - Cadastro próprio de serviços para reutilização
 - Composições de custo (serviço com insumos e coeficientes)
 - BDI diferenciado (ex.: um BDI para serviços e outro para equipamentos/materiais)
@@ -59,7 +59,7 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 - Reordenar etapas e itens, ou mover item entre etapas
 - Exportação para PDF
 - Edição direta nas células da planilha, copiar/colar do Excel e arrastar linhas
-- Cronograma físico-financeiro, curva S e curva ABC (Pareto)
+- Cronograma físico-financeiro e curva S
 - Controle de saldo e de gastos da obra
 - Exibir todos os erros de um formulário de uma só vez
 - Busca/filtro de obras e orçamentos (lupa)
@@ -163,7 +163,10 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
 - **RN-24** — *(v1.0)* O sistema guarda a **base SINAPI de Goiás** só do **mês mais recente**: composições com código, descrição, unidade, grupo, preço **não desonerado** e preço **desonerado**. Os usuários só **consultam** a base; ninguém a altera pela tela. Quando o mês novo é importado, a base inteira é trocada de uma vez; os itens que já estão nos orçamentos **não mudam** (cada item guarda o próprio preço e a própria data-base).
 - **RN-25** — *(v1.0)* Cada orçamento tem um **regime**: não desonerado ou desonerado. Orçamentos novos e os já existentes começam como **não desonerado**. O usuário troca o regime no cabeçalho do orçamento. Trocar o regime **não reprecifica** os itens já lançados. Duplicar um orçamento copia também o regime.
 - **RN-26** — *(v1.0)* Na janela de serviço, o usuário pode **buscar no SINAPI** por código (início do código, a partir de 3 dígitos) ou por palavras da descrição (todas as palavras, em qualquer ordem, sem diferenciar acento nem maiúsculas). A lista mostra até 30 composições, com o preço do regime do orçamento. Ao escolher uma, o sistema preenche fonte (SINAPI), código, data-base, descrição, unidade e preço unitário; o usuário informa a quantidade e pode alterar qualquer campo antes de salvar.
-- **RN-27** — *(v1.0)* A importação do SINAPI é **automática**: todo dia o sistema verifica se a Caixa publicou o mês seguinte ao que está no banco; se sim, baixa, confere e importa. A importação é **recusada** (sem alterar a base) se o arquivo tiver menos de 5.000 composições, mais de 5% sem preço em Goiás, mês diferente do esperado ou formato desconhecido. Uma falha gera aviso por e-mail ao administrador.
+- **RN-27** — *(v1.1, substitui a versão 1.0)* A importação do SINAPI é **semiautomática**: o site da Caixa não aceita downloads feitos por robôs, então o administrador baixa o arquivo `SINAPI-AAAA-MM-formato-xlsx.zip` e o coloca na pasta `dados` do repositório. Ao receber o arquivo, o sistema extrai Goiás, confere e importa sozinho. A importação é **recusada** (sem alterar a base) se o arquivo tiver menos de 5.000 composições, mais de 5% sem preço em Goiás, mês diferente do nome do arquivo, mês anterior ao da base atual ou formato desconhecido. Uma falha gera aviso por e-mail ao administrador.
+- **RN-28** — *(v1.1)* O botão **"Curva ABC"** mostra os serviços do orçamento do maior para o menor **total c/ BDI**, com o percentual de cada um e o percentual acumulado. Itens com a **mesma fonte e o mesmo código** (mesmo em etapas diferentes) são somados numa linha só; itens sem código ficam sozinhos. A classe vem do acumulado **antes** da linha: menos de 80% → **A**; menos de 95% → **B**; o restante → **C** (assim a classe A sempre cobre pelo menos 80% do valor). Empate de total: ordem alfabética da descrição. Os percentuais aparecem com 2 casas. Nada é gravado.
+- **RN-29** — *(v1.1)* O botão **"Comparar regimes"** calcula o total do orçamento nos dois regimes, com um **BDI para cada regime** informado na hora (os dois começam com o BDI do orçamento; mesmas regras de validação da RN-20). Itens com fonte SINAPI cujo código está na base usam o preço **atual** da base em cada regime; os demais itens usam o próprio preço nos dois. As contas são as da RN-20 (ARRED de 2 casas no preço c/ BDI e no total do item). O resultado mostra a data-base, os dois totais, qual regime é mais vantajoso e a diferença, quantos itens foram comparados pelo SINAPI e os números dos que ficaram com o mesmo preço. Nada é gravado: o BDI, o regime e os itens do orçamento não mudam.
+- **RN-30** — *(v1.1)* O botão **"Atualizar preços SINAPI"** mostra antes uma **prévia** dos itens com fonte SINAPI: preço e data-base atuais, preço e data-base novos (pelo regime do orçamento) e a situação — "Será atualizado", "Já atualizado", "Código não encontrado na base" ou "Sem preço na base". Só depois de o usuário confirmar, os itens "Será atualizado" recebem o preço e a data-base da base atual; os demais não mudam. A tela recomenda duplicar o orçamento antes (RN-22). Só é possível atualizar orçamentos do próprio usuário (RN-10).
 
 ---
 
@@ -466,10 +469,74 @@ Dado o André logado,
 quando ele tenta alterar ou apagar uma composição da base SINAPI pelo sistema,
 então o banco recusa.
 
-**CA-12.7 — importação automática**
+**CA-12.7 — importação semiautomática**
 Dado a base com data-base 11/2026,
-quando a verificação diária encontra o SINAPI 12/2026 publicado e válido,
-então a base passa a ter só as composições de 12/2026, e os orçamentos existentes continuam com os mesmos valores.
+quando o André coloca o arquivo SINAPI-2026-12-formato-xlsx.zip na pasta `dados` e faz push,
+então o GitHub mostra a importação concluída, a base passa a ter só as composições de 12/2026, e os orçamentos existentes continuam com os mesmos valores.
+
+### 13. Curva ABC, comparativo e atualização (v1.1)
+Orçamento de teste **"TESTE FASE C"**, BDI 25%, regime não desonerado, base SINAPI 11/2026:
+
+| Etapa | Fonte | Código | Data-base | Descrição | Unid. | Quant. | Preço unit. |
+|---|---|---|---|---|---|---|---|
+| 1 | SINAPI | 104658 | 11/2026 | (da busca) | M2 | 100 | 187,55 |
+| 1 | SINAPI | 94990 | 11/2026 | (da busca) | M3 | 5 | 1.008,16 |
+| 2 | SINAPI | 104658 | 11/2026 | (da busca) | M2 | 50 | 187,55 |
+| 2 | Cotação | (vazio) | 11/2026 | Placa de obra | UN | 1 | 2.000,00 |
+| 2 | SINAPI | 87292 | 10/2026 | (da busca) | M3 | 2 | 700,00 |
+| 2 | SINAPI | 99999999 | 11/2026 | Código inexistente | UN | 1 | 100,00 |
+
+TOTAL c/ BDI: R$ 45.842,00.
+
+**CA-13.1 — Curva ABC**
+Dado o orçamento TESTE FASE C,
+quando o André clica em "Curva ABC",
+então aparecem 5 linhas, nesta ordem: 104658 (quant. 150, total 35.166,00, 76,71%, acum. 76,71%, **A**); 94990 (6.301,00, 13,75%, acum. 90,46%, **A**); Placa de obra (2.500,00, 5,45%, acum. 95,91%, **B**); 87292 (1.750,00, 3,82%, acum. 99,73%, **C**); 99999999 (125,00, 0,27%, acum. 100,00%, **C**).
+
+**CA-13.2 — orçamento sem itens**
+Dado um orçamento sem itens,
+quando o André abre a tela,
+então os botões "Curva ABC", "Comparar regimes" e "Atualizar preços SINAPI" ficam desativados.
+
+**CA-13.3 — comparativo**
+Dado o orçamento TESTE FASE C,
+quando o André clica em "Comparar regimes", informa BDI 25 (não desonerado) e 28 (desonerado) e clica em "Comparar",
+então aparecem: base 11/2026; não desonerado R$ 46.023,72; desonerado R$ 46.512,69; mais vantajoso **não desonerado**, diferença de R$ 488,97; 4 itens comparados pelo SINAPI; com o mesmo preço nos dois: 2.2, 2.4.
+
+**CA-13.4 — BDI inválido no comparativo**
+Dado a janela do comparativo aberta,
+quando o André informa BDI -1 em um dos regimes e clica em "Comparar",
+então o sistema mostra "O BDI não pode ser negativo" e nenhum resultado aparece.
+
+**CA-13.5 — comparativo não grava**
+Dado que o André fez o comparativo do CA-13.3,
+quando ele fecha a janela,
+então o orçamento continua com BDI 25%, regime não desonerado e TOTAL c/ BDI de R$ 45.842,00.
+
+**CA-13.6 — prévia da atualização**
+Dado o orçamento TESTE FASE C,
+quando o André clica em "Atualizar preços SINAPI",
+então a prévia mostra 5 itens: 2.3 (87292) "Será atualizado" de 700,00 · 10/2026 para 772,69 · 11/2026; 2.4 (99999999) "Código não encontrado na base"; 1.1, 1.2 e 2.1 "Já atualizado"; e o botão diz "Atualizar 1 item".
+
+**CA-13.7 — cancelar a atualização**
+Dado a prévia aberta,
+quando o André clica em "Cancelar",
+então nenhum item muda e o TOTAL c/ BDI continua R$ 45.842,00.
+
+**CA-13.8 — confirmar a atualização**
+Dado a prévia do CA-13.6,
+quando o André clica em "Atualizar 1 item",
+então aparece "1 item atualizado para a base SINAPI atual.", o item 2.3 passa a ter preço 772,69 e data-base 11/2026, e o TOTAL c/ BDI passa a R$ 46.023,72.
+
+**CA-13.9 — nada a atualizar**
+Dado o orçamento já atualizado no CA-13.8,
+quando o André abre de novo "Atualizar preços SINAPI",
+então o botão diz "Nada a atualizar" e fica desativado.
+
+**CA-13.10 — orçamento de outro usuário**
+Dado que a Maria tem um orçamento,
+quando um pedido para atualizar os preços desse orçamento é feito com o login do André,
+então o banco recusa com "Orçamento não encontrado" e nada muda.
 
 ---
 
