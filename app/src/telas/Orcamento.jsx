@@ -145,7 +145,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   // Espera o usuário parar de digitar (300 ms) antes de buscar
   useEffect(() => {
     const termo = termoSinapi.trim()
-    if (termo.length < 3) { setResultadosSinapi([]); return }
+    if (termo.length < 3) return // com menos de 3 caracteres a lista nem aparece (ver listaSinapi)
     const espera = setTimeout(async () => {
       setBuscandoSinapi(true)
       const { data, error } = await supabase.rpc('buscar_sinapi', { p_termo: termo })
@@ -416,6 +416,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   }
 
   const regimeTexto = regime === 'desonerado' ? 'Desonerado' : 'Não desonerado'
+  const listaSinapi = termoSinapi.trim().length >= 3 ? resultadosSinapi : []
   const referencias = resumirReferencias(itens)
 
   return (
@@ -766,12 +767,12 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                   <input value={termoSinapi} onChange={(e) => setTermoSinapi(e.target.value)}
                          placeholder="Código (ex.: 94990) ou palavras (ex.: calçada concreto)" style={{ width: '100%' }} />
                   {buscandoSinapi && <small>Buscando...</small>}
-                  {!buscandoSinapi && termoSinapi.trim().length >= 3 && resultadosSinapi.length === 0 && (
+                  {!buscandoSinapi && termoSinapi.trim().length >= 3 && listaSinapi.length === 0 && (
                     <small>Nenhuma composição encontrada</small>
                   )}
-                  {resultadosSinapi.length > 0 && (
+                  {listaSinapi.length > 0 && (
                     <ul className="resultados-sinapi">
-                      {resultadosSinapi.map((c) => (
+                      {listaSinapi.map((c) => (
                         <li key={c.codigo} onClick={() => escolherComposicao(c)}>
                           <b>{c.codigo}</b> — {c.descricao} ({c.unidade}) —{' '}
                           {precoDoRegime(c) === null ? 'sem preço' : 'R$ ' + formatarNumero(precoDoRegime(c))}
@@ -788,7 +789,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                 <input name="data_base" value={novoItem.data_base} onChange={alterarCampoItem} placeholder="Ex.: 10/2026" />
 
                 <p>Código (opcional)</p>
-                <input name="codigo" value={novoItem.codigo} onChange={alterarCampoItem} placeholder="Ex.: 89526" />
+                <input name="codigo" value={novoItem.codigo} onChange={alterarCampoItem} placeholder="Ex.: 94990" />
 
                 <p>Descrição</p>
                 <input name="descricao" value={novoItem.descricao} onChange={alterarCampoItem} style={{ width: '100%' }} />
