@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 0.7 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 0.8 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -157,6 +157,8 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
 - **RN-18** — O preço unitário tem no máximo 2 casas decimais, como nas tabelas referenciais (SINAPI, ORSE, GOINFRA). Valores com mais casas (ex.: 2,505) são recusados.
 - **RN-19** — *(v0.6)* Na tela do orçamento, os formulários de etapa e de serviço ficam **ocultos**. Um botão **"+ Adicionar"**, acima da planilha, à direita, abre um menu com duas opções: **"Etapa"** e **"Serviço"**. A opção escolhida abre o formulário numa **janela por cima da planilha**. A janela **fecha** ao salvar ou ao clicar em "Cancelar". A opção "Serviço" só fica disponível se o orçamento tiver ao menos uma etapa (RN-04). Editar um serviço abre a mesma janela, já preenchida.
 - **RN-20** — *(v0.7)* Cada orçamento tem **um único BDI**, em %, informado e alterado pelo usuário no cabeçalho do orçamento, com no máximo **2 casas decimais** e **maior ou igual a 0**; orçamentos novos ou antigos começam com 0%. **Preço unitário c/ BDI = ARRED(preço unitário × (1 + BDI/100); 2)** e **total do item = ARRED(quantidade × preço unitário c/ BDI; 2)**. Os subtotais e o total do orçamento somam esses totais. Alterar o BDI recalcula tudo na hora. O BDI é validado também no banco (RN-10).
+- **RN-21** — *(v0.8)* A planilha do orçamento tem cabeçalho destacado (fundo azul, texto branco), linhas de etapa em destaque, linha de TOTAL destacada e valores numéricos alinhados à direita. No celular, a planilha rola para o lado em vez de espremer as colunas. A aparência não altera nenhum valor nem regra.
+- **RN-22** — *(v0.8)* O usuário pode **duplicar** um orçamento da obra informando o nome da cópia (ex.: R01). A cópia fica na mesma obra, com o mesmo BDI e com todas as etapas e itens (todos os campos) na mesma ordem. Depois de criada, a cópia é independente: alterar a cópia não altera o original, e vice-versa. Só é possível duplicar orçamentos do próprio usuário (RN-10).
 
 ---
 
@@ -374,6 +376,43 @@ então o sistema mostra "O BDI deve ter no máximo 2 casas decimais" e o BDI nã
 Dado o orçamento R00,
 quando o André tenta salvar o BDI vazio, ou com valor -1,
 então o sistema mostra "Informe o BDI" (vazio) ou "O BDI não pode ser negativo" (-1), e o BDI não muda.
+
+### 9. Duplicar orçamento (v0.8)
+**CA-9.1 — duplicar**
+Dado que a obra tem o orçamento R00 com BDI de 25%, 2 etapas e 4 itens, com TOTAL c/ BDI de R$ 126.856,32,
+quando o André clica em "Duplicar" no R00 e informa o nome "R01",
+então o R01 aparece na lista da obra com total de R$ 126.856,32 e, ao abri-lo, tem o BDI de 25% e as mesmas etapas e itens, com a mesma numeração.
+
+**CA-9.2 — cópia independente**
+Dado o R01 criado como cópia do R00,
+quando o André altera a quantidade de um item do R01,
+então o total do R01 muda e o total do R00 continua igual.
+
+**CA-9.3 — nome vazio**
+Dado a obra com o orçamento R00,
+quando o André clica em "Duplicar" e confirma sem informar o nome,
+então o sistema mostra "Informe o nome do orçamento" e nenhuma cópia é criada.
+
+**CA-9.4 — cancelar**
+Dado que o André clicou em "Duplicar",
+quando ele clica em "Cancelar",
+então nenhuma cópia é criada.
+
+**CA-9.5 — orçamento de outro usuário**
+Dado que a Maria tem um orçamento,
+quando um pedido para duplicar esse orçamento é feito com o login do André,
+então o banco recusa com "Orçamento não encontrado" e nenhuma cópia é criada.
+
+### 10. Aparência (v0.8)
+**CA-10.1 — planilha destacada**
+Dado o orçamento R00 aberto,
+quando a tela carrega,
+então o cabeçalho tem fundo azul e texto branco, as linhas de etapa e a linha de TOTAL aparecem destacadas, e todos os valores continuam iguais aos de antes.
+
+**CA-10.2 — celular**
+Dado o orçamento aberto no celular,
+quando a planilha não cabe na largura da tela,
+então ela pode ser rolada para o lado, sem colunas espremidas.
 
 ---
 

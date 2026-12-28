@@ -187,3 +187,57 @@ select
 from public.orcamentos o
 left join public.etapas_calculadas ec on ec.orcamento_id = o.id
 group by o.id;
+
+-- T26: duplicar orçamento (RN-22)
+-- Cria um novo orçamento na mesma obra, com o mesmo BDI e cópia de todas as etapas e itens,
+-- na mesma ordem. Roda com as permissões de quem chama (security invoker), então a RLS vale:
+-- ninguém consegue duplicar orçamento de outro usuário.
+create or replace function public.duplicar_orcamento(p_orcamento_id bigint, p_nome text)
+returns bigint
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_orig       public.orcamentos%rowtype;
+  v_novo       bigint;
+  v_etapa      record;
+  v_item       record;
+  v_nova_etapa bigint;
+begin
+  if p_nome is null or btrim(p_nome) = '' then
+    raise exception 'Informe o nome do orçamento';
+  end if;
+
+  select * into v_orig from public.orcamentos where id = p_orcamento_id;
+  if not found then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  insert into public.orcamentos (obra_id, nome, bdi)
+  values (v_orig.obra_id, btrim(p_nome), v_orig.bdi)
+  returning id into v_novo;
+
+  for v_etapa in
+    select * from public.etapas where orcamento_id = p_orcamento_id order by criado_em, id
+  loop
+    insert into public.etapas (orcamento_id, nome)
+    values (v_novo, v_etapa.nome)
+    returning id into v_nova_etapa;
+
+    for v_item in
+      select * from public.itens where etapa_id = v_etapa.id order by criado_em, id
+    loop
+      insert into public.itens (etapa_id, fonte, data_base, codigo, descricao, unidade,
+                                quantidade, preco_unitario, memoria_calculo)
+      values (v_nova_etapa, v_item.fonte, v_item.data_base, v_item.codigo, v_item.descricao,
+              v_item.unidade, v_item.quantidade, v_item.preco_unitario, v_item.memoria_calculo);
+    end loop;
+  end loop;
+
+  return v_novo;
+end;
+$$;
+
+revoke execute on function public.duplicar_orcamento(bigint, text) from public, anon;
+grant  execute on function public.duplicar_orcamento(bigint, text) to authenticated;

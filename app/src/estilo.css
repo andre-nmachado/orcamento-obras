@@ -105,3 +105,81 @@ th {
   text-align: left;
   color: var(--azul);
 }
+/* ---------- T25: planilha do orçamento ---------- */
+.planilha-area {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto; /* no celular, a planilha rola para o lado */
+}
+
+.planilha {
+  font-size: 14px;
+  min-width: 960px;
+}
+
+.planilha th,
+.planilha td {
+  border: 1px solid #d5dbe1;
+  padding: 6px 8px;
+}
+
+.planilha thead th {
+  background: var(--azul);
+  color: white;
+  white-space: nowrap;
+}
+
+.planilha .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.linha-etapa td {
+  background: var(--azul-claro);
+  color: var(--azul);
+  font-weight: bold;
+}
+
+.linha-item {
+  cursor: pointer;
+}
+
+.linha-item:hover td {
+  background: #f7f9fb;
+}
+
+.linha-item.aberto td,
+.linha-detalhe td {
+  background: #fffbe6;
+}
+
+.linha-total td {
+  background: var(--azul);
+  color: white;
+  font-weight: bold;
+}
+
+/* Listas de obras e de orçamentos */
+table[border] {
+  border: none;
+}
+
+table[border] th,
+table[border] td {
+  border: 1px solid #d5dbe1;
+  padding: 8px 12px;
+}
+
+table[border] thead th {
+  background: var(--azul-claro);
+}
+
+/* Celular */
+@media (max-width: 700px) {
+  #root {
+    margin: 0;
+    padding: 16px;
+    border-radius: 0;
+  }
+}

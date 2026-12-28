@@ -11,6 +11,10 @@ function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
   const [editandoId, setEditandoId] = useState(null)
   const [editNome, setEditNome] = useState('')
 
+  // T26: duplicar orçamento
+  const [duplicandoId, setDuplicandoId] = useState(null)
+  const [nomeCopia, setNomeCopia] = useState('')
+
   useEffect(() => {
     async function carregar() {
       const { data, error } = await supabase
@@ -39,6 +43,7 @@ function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
 
   function iniciarEdicao(orc) {
     setErro('')
+    setDuplicandoId(null)
     setEditandoId(orc.id)
     setEditNome(orc.nome)
   }
@@ -59,6 +64,32 @@ function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
     if (error) { setErro('Erro ao salvar: ' + error.message); return }
 
     setEditandoId(null)
+    setVersao(versao + 1)
+  }
+
+  function iniciarDuplicacao(orc) {
+    setErro('')
+    setEditandoId(null)
+    setDuplicandoId(orc.id)
+    setNomeCopia('')
+  }
+
+  function cancelarDuplicacao() {
+    setDuplicandoId(null)
+    setErro('')
+  }
+
+  async function duplicar() {
+    setErro('')
+    if (nomeCopia.trim() === '') { setErro('Informe o nome do orçamento'); return }
+
+    const { error } = await supabase.rpc('duplicar_orcamento', {
+      p_orcamento_id: duplicandoId,
+      p_nome: nomeCopia.trim(),
+    })
+    if (error) { setErro('Erro ao duplicar: ' + error.message); return }
+
+    setDuplicandoId(null)
     setVersao(versao + 1)
   }
 
@@ -83,12 +114,26 @@ function Obra({ obra, aoVoltar, aoAbrirOrcamento }) {
                   <button onClick={cancelarEdicao}>Cancelar</button>
                 </td>
               </tr>
+            ) : duplicandoId === orc.id ? (
+              <tr key={orc.id}>
+                <td>
+                  Copiar <b>{orc.nome}</b> como:{' '}
+                  <input value={nomeCopia} onChange={(e) => setNomeCopia(e.target.value)}
+                         placeholder="Ex.: R01" autoFocus />
+                </td>
+                <td style={{ textAlign: 'right' }}>{formatarMoeda(orc.total)}</td>
+                <td>
+                  <button onClick={duplicar}>Duplicar</button>{' '}
+                  <button onClick={cancelarDuplicacao}>Cancelar</button>
+                </td>
+              </tr>
             ) : (
               <tr key={orc.id}>
                 <td>{orc.nome}</td>
                 <td style={{ textAlign: 'right' }}>{formatarMoeda(orc.total)}</td>
                 <td>
                   <button onClick={() => iniciarEdicao(orc)}>Editar</button>{' '}
+                  <button onClick={() => iniciarDuplicacao(orc)}>Duplicar</button>{' '}
                   <button onClick={() => aoAbrirOrcamento(orc)}>Abrir</button>
                 </td>
               </tr>

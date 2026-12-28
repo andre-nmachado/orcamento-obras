@@ -139,3 +139,11 @@
 - [x] **T24 — Estilo visual do sistema**
   - Um arquivo estilo.css com cores, campos e botões, sem mudar regras nem cálculos.
   - **Pronto quando:** as telas ficam com o visual novo e todos os fluxos continuam funcionando.
+
+- [X] **T25 — Visual da planilha**
+  - Classes de estilo no estilo.css para a planilha e as listas, no lugar das cores escritas no código (RN-21).
+  - **Pronto quando:** CA-10.1 e CA-10.2 passam, e o "TESTE DE CALCULOS" continua com 141.033,25.
+
+- [X] **T26 — Duplicar orçamento**
+  - Função duplicar_orcamento no banco e botão "Duplicar" na lista de orçamentos da obra (RN-22).
+  - **Pronto quando:** CA-9.1 a CA-9.5 passam.

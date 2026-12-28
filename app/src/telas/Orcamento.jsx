@@ -2,9 +2,6 @@ import { Fragment, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { formatarNumero, formatarQuantidade } from '../formatar'
 
-const celula = { border: '1px solid #bbb', padding: '6px 8px' }
-const numero = { ...celula, textAlign: 'right' }
-const cabecalho = { ...celula, background: '#e8e8e8' }
 const fundoJanela = {
   position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.4)',
   display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10,
@@ -272,7 +269,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       </p>
       {erro && !janela && <p style={{ color: 'red' }}>{erro}</p>}
 
-      <div style={{ display: 'inline-block' }}>
+      <div className="planilha-area">
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
         <div style={{ position: 'relative' }}>
           <button onClick={() => setMenuAberto(!menuAberto)}>+ Adicionar</button>
@@ -288,71 +285,71 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
         </div>
       </div>
 
-      <table style={{ borderCollapse: 'collapse', fontSize: 14 }}>
+      <table className="planilha">
         <thead>
           <tr>
-            <th style={cabecalho}>Item</th>
-            <th style={cabecalho}>Fonte</th>
-            <th style={cabecalho}>Código</th>
-            <th style={cabecalho}>Data-base</th>
-            <th style={cabecalho}>Descrição</th>
-            <th style={cabecalho}>Unid.</th>
-            <th style={cabecalho}>Quant.</th>
-            <th style={cabecalho}>Preço unit. (R$)</th>
-            <th style={cabecalho}>Preço unit. c/ BDI (R$)</th>
-            <th style={cabecalho}>Total c/ BDI (R$)</th>
+            <th>Item</th>
+            <th>Fonte</th>
+            <th>Código</th>
+            <th>Data-base</th>
+            <th>Descrição</th>
+            <th>Unid.</th>
+            <th className="num">Quant.</th>
+            <th className="num">Preço unit. (R$)</th>
+            <th className="num">Preço unit. c/ BDI (R$)</th>
+            <th className="num">Total c/ BDI (R$)</th>
           </tr>
         </thead>
         <tbody>
           {etapas.length === 0 && (
-            <tr><td style={celula} colSpan={10}>Nenhuma etapa cadastrada</td></tr>
+            <tr><td colSpan={10}>Nenhuma etapa cadastrada</td></tr>
           )}
 
           {etapas.map((etapa) => (
             <Fragment key={etapa.id}>
-              <tr style={{ fontWeight: 'bold', background: '#f5f5f5' }}>
-                <td style={celula}>{etapa.numero}</td>
-                <td style={celula} colSpan={3}></td>
+              <tr className="linha-etapa">
+                <td>{etapa.numero}</td>
+                <td colSpan={3}></td>
                 {editandoEtapaId === etapa.id ? (
                   <>
-                    <td style={celula}>
+                    <td>
                       <input value={editNomeEtapa} onChange={(e) => setEditNomeEtapa(e.target.value)} />
                     </td>
-                    <td style={celula} colSpan={4}>
+                    <td colSpan={4}>
                       <button onClick={salvarEtapa}>Salvar</button>{' '}
                       <button onClick={cancelarEdicaoEtapa}>Cancelar</button>
                     </td>
                   </>
                 ) : (
                   <>
-                    <td style={celula}>{etapa.nome.toUpperCase()}</td>
-                    <td style={celula} colSpan={4}>
+                    <td>{etapa.nome.toUpperCase()}</td>
+                    <td colSpan={4}>
                       <button onClick={() => iniciarEdicaoEtapa(etapa)}>Renomear</button>{' '}
                       <button onClick={() => excluirEtapa(etapa)}>Excluir</button>
                     </td>
                   </>
                 )}
-                <td style={numero}>{formatarNumero(etapa.subtotal)}</td>
+                <td className="num">{formatarNumero(etapa.subtotal)}</td>
               </tr>
 
               {itens.filter((item) => item.etapa_id === etapa.id).map((item) => (
                 <Fragment key={item.id}>
                   <tr onClick={() => abrirOuFecharItem(item)}
-                      style={{ cursor: 'pointer', background: itemAbertoId === item.id ? '#fffbe6' : 'white' }}>
-                    <td style={celula}>{item.numero}</td>
-                    <td style={celula}>{item.fonte}</td>
-                    <td style={celula}>{item.codigo}</td>
-                    <td style={celula}>{item.data_base}</td>
-                    <td style={celula}>{item.descricao}</td>
-                    <td style={celula}>{item.unidade}</td>
-                    <td style={numero}>{formatarQuantidade(item.quantidade)}</td>
-                    <td style={numero}>{formatarNumero(item.preco_unitario)}</td>
-                    <td style={numero}>{formatarNumero(item.preco_com_bdi)}</td>
-                    <td style={numero}>{formatarNumero(item.total)}</td>
+                      className={itemAbertoId === item.id ? 'linha-item aberto' : 'linha-item'}>
+                    <td>{item.numero}</td>
+                    <td>{item.fonte}</td>
+                    <td>{item.codigo}</td>
+                    <td>{item.data_base}</td>
+                    <td>{item.descricao}</td>
+                    <td>{item.unidade}</td>
+                    <td className="num">{formatarQuantidade(item.quantidade)}</td>
+                    <td className="num">{formatarNumero(item.preco_unitario)}</td>
+                    <td className="num">{formatarNumero(item.preco_com_bdi)}</td>
+                    <td className="num">{formatarNumero(item.total)}</td>
                   </tr>
                   {itemAbertoId === item.id && (
-                    <tr style={{ background: '#fffbe6' }}>
-                      <td style={celula} colSpan={10}>
+                    <tr className="linha-detalhe">
+                      <td colSpan={10}>
                         <b>Memória de cálculo:</b> {item.memoria_calculo || '(não informada)'}
                         <div style={{ marginTop: 8 }}>
                           <button onClick={() => iniciarEdicaoItem(item)}>Editar</button>{' '}
@@ -366,10 +363,10 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
             </Fragment>
           ))}
 
-          <tr style={{ fontWeight: 'bold' }}>
-            <td style={celula} colSpan={8}></td>
-            <td style={numero}>TOTAL c/ BDI</td>
-            <td style={numero}>{formatarNumero(total)}</td>
+          <tr className="linha-total">
+            <td colSpan={8}></td>
+            <td className="num">TOTAL c/ BDI</td>
+            <td className="num">{formatarNumero(total)}</td>
           </tr>
         </tbody>
       </table>
