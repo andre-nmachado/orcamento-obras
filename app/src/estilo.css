@@ -183,3 +183,33 @@ table[border] thead th {
     border-radius: 0;
   }
 }
+
+/* ---------- T29: busca no SINAPI ---------- */
+.busca-sinapi {
+  background: var(--azul-claro);
+  border-radius: 8px;
+  padding: 4px 12px 12px;
+  margin-bottom: 8px;
+}
+
+.resultados-sinapi {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  background: white;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+}
+
+.resultados-sinapi li {
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 1px solid #eef1f4;
+}
+
+.resultados-sinapi li:hover {
+  background: #fffbe6;
+}

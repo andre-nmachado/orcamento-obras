@@ -70,6 +70,12 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [bdi, setBdi] = useState(0)
   const [editandoBdi, setEditandoBdi] = useState(false)
   const [novoBdi, setNovoBdi] = useState('')
+  const [regime, setRegime] = useState('nao_desonerado')
+
+  // T29: busca no SINAPI dentro da janela de serviço
+  const [termoSinapi, setTermoSinapi] = useState('')
+  const [resultadosSinapi, setResultadosSinapi] = useState([])
+  const [buscandoSinapi, setBuscandoSinapi] = useState(false)
   const [erro, setErro] = useState('')
   const [versao, setVersao] = useState(0)
 
@@ -97,7 +103,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
           .eq('orcamento_id', orcamento.id)
           .order('numero_etapa').order('numero_item'),
         supabase.from('orcamentos_calculados')
-          .select('total, bdi')
+          .select('total, bdi, regime')
           .eq('id', orcamento.id)
           .single(),
       ])
@@ -107,9 +113,24 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       setItens(resItens.data)
       setTotal(resTotal.data.total)
       setBdi(resTotal.data.bdi)
+      setRegime(resTotal.data.regime)
     }
     carregar()
   }, [orcamento.id, versao])
+
+  // Espera o usuário parar de digitar (300 ms) antes de buscar
+  useEffect(() => {
+    const termo = termoSinapi.trim()
+    if (termo.length < 3) { setResultadosSinapi([]); return }
+    const espera = setTimeout(async () => {
+      setBuscandoSinapi(true)
+      const { data, error } = await supabase.rpc('buscar_sinapi', { p_termo: termo })
+      setBuscandoSinapi(false)
+      if (error) { setErro('Erro na busca do SINAPI: ' + error.message); return }
+      setResultadosSinapi(data)
+    }, 300)
+    return () => clearTimeout(espera)
+  }, [termoSinapi])
 
   // ---------- BDI (T22) ----------
   function iniciarEdicaoBdi() {
@@ -151,7 +172,37 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     setJanela(tipo)
   }
 
+  // ---------- Regime e SINAPI (T28/T29) ----------
+  async function alterarRegime(e) {
+    setErro('')
+    const novo = e.target.value
+    const { error } = await supabase.from('orcamentos').update({ regime: novo }).eq('id', orcamento.id)
+    if (error) { setErro('Erro ao salvar o regime: ' + error.message); return }
+    setVersao(versao + 1)
+  }
+
+  function precoDoRegime(c) {
+    return regime === 'desonerado' ? c.preco_desonerado : c.preco_nao_desonerado
+  }
+
+  function escolherComposicao(c) {
+    const preco = precoDoRegime(c)
+    setNovoItem({
+      ...novoItem,
+      fonte: 'SINAPI',
+      codigo: c.codigo,
+      data_base: c.data_base,
+      descricao: c.descricao,
+      unidade: c.unidade,
+      preco_unitario: preco === null ? '' : String(preco),
+    })
+    setTermoSinapi('')
+    setResultadosSinapi([])
+  }
+
   function fecharJanela() {
+    setTermoSinapi('')
+    setResultadosSinapi([])
     setJanela(null)
     setNovaEtapa('')
     setEditandoItem(null)
@@ -277,6 +328,11 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
             <button onClick={iniciarEdicaoBdi}>Alterar BDI</button>
           </>
         )}
+        {' · '}<b>Regime:</b>{' '}
+        <select value={regime} onChange={alterarRegime}>
+          <option value="nao_desonerado">Não desonerado</option>
+          <option value="desonerado">Desonerado</option>
+        </select>
       </p>
       {erro && !janela && <p style={{ color: 'red' }}>{erro}</p>}
 
@@ -414,6 +470,26 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                     <option key={etapa.id} value={etapa.id}>{etapa.numero}. {etapa.nome}</option>
                   ))}
                 </select>
+
+                <div className="busca-sinapi">
+                  <p><b>Buscar no SINAPI</b> ({regime === 'desonerado' ? 'desonerado' : 'não desonerado'})</p>
+                  <input value={termoSinapi} onChange={(e) => setTermoSinapi(e.target.value)}
+                         placeholder="Código (ex.: 94990) ou palavras (ex.: calçada concreto)" style={{ width: '100%' }} />
+                  {buscandoSinapi && <small>Buscando...</small>}
+                  {!buscandoSinapi && termoSinapi.trim().length >= 3 && resultadosSinapi.length === 0 && (
+                    <small>Nenhuma composição encontrada</small>
+                  )}
+                  {resultadosSinapi.length > 0 && (
+                    <ul className="resultados-sinapi">
+                      {resultadosSinapi.map((c) => (
+                        <li key={c.codigo} onClick={() => escolherComposicao(c)}>
+                          <b>{c.codigo}</b> — {c.descricao} ({c.unidade}) —{' '}
+                          {precoDoRegime(c) === null ? 'sem preço' : 'R$ ' + formatarNumero(precoDoRegime(c))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
 
                 <p>Fonte</p>
                 <input name="fonte" value={novoItem.fonte} onChange={alterarCampoItem} placeholder="Ex.: SINAPI" />

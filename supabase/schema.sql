@@ -241,3 +241,153 @@ $$;
 
 revoke execute on function public.duplicar_orcamento(bigint, text) from public, anon;
 grant  execute on function public.duplicar_orcamento(bigint, text) to authenticated;
+
+
+-- T28: base SINAPI de Goiás (RN-24 e RN-25)
+
+-- 1) Busca sem acento ("execucao" acha "EXECUÇÃO")
+create extension if not exists unaccent with schema extensions;
+
+-- 2) Tabela com as composições do mês mais recente (só leitura para os usuários)
+create table if not exists public.sinapi_composicoes (
+  codigo               text primary key,
+  descricao            text not null,
+  unidade              text not null,
+  grupo                text,
+  preco_nao_desonerado numeric(14,2),
+  preco_desonerado     numeric(14,2),
+  data_base            text not null check (data_base ~ '^(0[1-9]|1[0-2])/[0-9]{4}$'),
+  uf                   text not null default 'GO'
+);
+alter table public.sinapi_composicoes enable row level security;
+drop policy if exists sinapi_ver on public.sinapi_composicoes;
+create policy sinapi_ver on public.sinapi_composicoes for select to authenticated using (true);
+revoke all on public.sinapi_composicoes from anon, authenticated;
+grant select on public.sinapi_composicoes to authenticated;
+grant select on public.sinapi_composicoes to service_role;
+
+-- 3) Regime de encargos do orçamento; orçamentos existentes ficam como não desonerado
+alter table public.orcamentos
+  add column if not exists regime text not null default 'nao_desonerado'
+  constraint orcamentos_regime_valido check (regime in ('nao_desonerado', 'desonerado'));
+
+create or replace view public.orcamentos_calculados with (security_invoker = true) as
+select
+  o.id,
+  o.obra_id,
+  o.nome,
+  coalesce(sum(ec.subtotal), 0) as total,
+  o.criado_em,
+  o.bdi,
+  o.regime
+from public.orcamentos o
+left join public.etapas_calculadas ec on ec.orcamento_id = o.id
+group by o.id;
+
+-- 4) Duplicar passa a copiar também o regime
+create or replace function public.duplicar_orcamento(p_orcamento_id bigint, p_nome text)
+returns bigint
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_orig       public.orcamentos%rowtype;
+  v_novo       bigint;
+  v_etapa      record;
+  v_item       record;
+  v_nova_etapa bigint;
+begin
+  if p_nome is null or btrim(p_nome) = '' then
+    raise exception 'Informe o nome do orçamento';
+  end if;
+
+  select * into v_orig from public.orcamentos where id = p_orcamento_id;
+  if not found then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  insert into public.orcamentos (obra_id, nome, bdi, regime)
+  values (v_orig.obra_id, btrim(p_nome), v_orig.bdi, v_orig.regime)
+  returning id into v_novo;
+
+  for v_etapa in
+    select * from public.etapas where orcamento_id = p_orcamento_id order by criado_em, id
+  loop
+    insert into public.etapas (orcamento_id, nome)
+    values (v_novo, v_etapa.nome)
+    returning id into v_nova_etapa;
+
+    for v_item in
+      select * from public.itens where etapa_id = v_etapa.id order by criado_em, id
+    loop
+      insert into public.itens (etapa_id, fonte, data_base, codigo, descricao, unidade,
+                                quantidade, preco_unitario, memoria_calculo)
+      values (v_nova_etapa, v_item.fonte, v_item.data_base, v_item.codigo, v_item.descricao,
+              v_item.unidade, v_item.quantidade, v_item.preco_unitario, v_item.memoria_calculo);
+    end loop;
+  end loop;
+
+  return v_novo;
+end;
+$$;
+
+-- 5) Busca por código (início) ou por palavras da descrição (todas, em qualquer ordem, sem acento)
+create or replace function public.buscar_sinapi(p_termo text)
+returns setof public.sinapi_composicoes
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  select s.*
+  from public.sinapi_composicoes s
+  where case
+    when btrim(p_termo) ~ '^[0-9]+$' then s.codigo like btrim(p_termo) || '%'
+    else not exists (
+      select 1
+      from regexp_split_to_table(lower(unaccent(btrim(p_termo))), '\s+') as palavra
+      where palavra <> ''
+        and lower(unaccent(s.descricao)) not like '%' || palavra || '%'
+    )
+  end
+  order by length(s.codigo), s.codigo
+  limit 30;
+$$;
+revoke execute on function public.buscar_sinapi(text) from public, anon;
+grant  execute on function public.buscar_sinapi(text) to authenticated;
+
+-- 6) Importação do mês (troca a base inteira de uma vez). Só o administrador (service_role) pode chamar.
+create or replace function public.sinapi_importar(p_dados jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd   integer;
+  v_meses integer;
+begin
+  v_qtd := jsonb_array_length(p_dados);
+  if v_qtd < 5000 then
+    raise exception 'Importação recusada: só % composições (esperado mais de 5.000)', v_qtd;
+  end if;
+
+  select count(distinct x->>'data_base') into v_meses from jsonb_array_elements(p_dados) x;
+  if v_meses <> 1 then
+    raise exception 'Importação recusada: o arquivo mistura % datas-base', v_meses;
+  end if;
+
+  delete from public.sinapi_composicoes where true;
+  insert into public.sinapi_composicoes
+    (codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base)
+  select codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text, grupo text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.sinapi_importar(jsonb) from public, anon, authenticated;
+grant  execute on function public.sinapi_importar(jsonb) to service_role;

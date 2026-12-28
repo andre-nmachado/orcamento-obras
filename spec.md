@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 0.8 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 1.0 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -57,7 +57,7 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 - Exclusão de obras e orçamentos pelo sistema
 - Sub-etapas (ex.: 1.1.1)
 - Reordenar etapas e itens, ou mover item entre etapas
-- Exportação para Excel ou PDF
+- Exportação para PDF
 - Edição direta nas células da planilha, copiar/colar do Excel e arrastar linhas
 - Cronograma físico-financeiro, curva S e curva ABC (Pareto)
 - Controle de saldo e de gastos da obra
@@ -118,7 +118,7 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
 | Item | Fonte | Código | Data-base | Descrição | Unid. | Quant. | Preço unit. (R$) | Preço unit. c/ BDI (R$) | Total c/ BDI (R$) |
 |---|---|---|---|---|---|---|---|---|---|
 | **1** | | | | **SERVIÇOS PRELIMINARES** | | | | | **2.565,00** |
-| 1.1 | SINAPI | 89526 | 10/2026 | Limpeza de calçada | m² | 500,00 | 2,50 | 3,13 | 1.565,00 |
+| 1.1 | SINAPI | EX001 (código fictício) | 10/2026 | Limpeza de calçada | m² | 500,00 | 2,50 | 3,13 | 1.565,00 |
 | 1.2 | Cotação | | 11/2026 | Placa de obra | un | 1,00 | 800,00 | 1.000,00 | 1.000,00 |
 | | | | | | | | | **TOTAL c/ BDI** | **2.565,00** |
 
@@ -159,6 +159,11 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento):
 - **RN-20** — *(v0.7)* Cada orçamento tem **um único BDI**, em %, informado e alterado pelo usuário no cabeçalho do orçamento, com no máximo **2 casas decimais** e **maior ou igual a 0**; orçamentos novos ou antigos começam com 0%. **Preço unitário c/ BDI = ARRED(preço unitário × (1 + BDI/100); 2)** e **total do item = ARRED(quantidade × preço unitário c/ BDI; 2)**. Os subtotais e o total do orçamento somam esses totais. Alterar o BDI recalcula tudo na hora. O BDI é validado também no banco (RN-10).
 - **RN-21** — *(v0.8)* A planilha do orçamento tem cabeçalho destacado (fundo azul, texto branco), linhas de etapa em destaque, linha de TOTAL destacada e valores numéricos alinhados à direita. No celular, a planilha rola para o lado em vez de espremer as colunas. A aparência não altera nenhum valor nem regra.
 - **RN-22** — *(v0.8)* O usuário pode **duplicar** um orçamento da obra informando o nome da cópia (ex.: R01). A cópia fica na mesma obra, com o mesmo BDI e com todas as etapas e itens (todos os campos) na mesma ordem. Depois de criada, a cópia é independente: alterar a cópia não altera o original, e vice-versa. Só é possível duplicar orçamentos do próprio usuário (RN-10).
+- **RN-23** — *(v0.9)* O botão **"Exportar Excel"**, na tela do orçamento, baixa um arquivo .xlsx com a planilha no mesmo layout da tela (seção 5.1), com o BDI no cabeçalho. Preço c/ BDI, total do item, subtotais e TOTAL saem como **fórmulas** do Excel com ARRED (ROUND) de 2 casas, para que a planilha refaça as contas se alguém mudar um valor; ao abrir, os resultados são os mesmos da tela. O nome do arquivo é "Obra - Orçamento.xlsx".
+- **RN-24** — *(v1.0)* O sistema guarda a **base SINAPI de Goiás** só do **mês mais recente**: composições com código, descrição, unidade, grupo, preço **não desonerado** e preço **desonerado**. Os usuários só **consultam** a base; ninguém a altera pela tela. Quando o mês novo é importado, a base inteira é trocada de uma vez; os itens que já estão nos orçamentos **não mudam** (cada item guarda o próprio preço e a própria data-base).
+- **RN-25** — *(v1.0)* Cada orçamento tem um **regime**: não desonerado ou desonerado. Orçamentos novos e os já existentes começam como **não desonerado**. O usuário troca o regime no cabeçalho do orçamento. Trocar o regime **não reprecifica** os itens já lançados. Duplicar um orçamento copia também o regime.
+- **RN-26** — *(v1.0)* Na janela de serviço, o usuário pode **buscar no SINAPI** por código (início do código, a partir de 3 dígitos) ou por palavras da descrição (todas as palavras, em qualquer ordem, sem diferenciar acento nem maiúsculas). A lista mostra até 30 composições, com o preço do regime do orçamento. Ao escolher uma, o sistema preenche fonte (SINAPI), código, data-base, descrição, unidade e preço unitário; o usuário informa a quantidade e pode alterar qualquer campo antes de salvar.
+- **RN-27** — *(v1.0)* A importação do SINAPI é **automática**: todo dia o sistema verifica se a Caixa publicou o mês seguinte ao que está no banco; se sim, baixa, confere e importa. A importação é **recusada** (sem alterar a base) se o arquivo tiver menos de 5.000 composições, mais de 5% sem preço em Goiás, mês diferente do esperado ou formato desconhecido. Uma falha gera aviso por e-mail ao administrador.
 
 ---
 
@@ -224,7 +229,7 @@ Dado que o orçamento R00 tem a etapa "1. Serviços Preliminares" criada e vazia
 quando o André adiciona um item com:
 - fonte: SINAPI
 - data-base: 10/2026
-- código: 89526
+- código: EX001
 - descrição: Limpeza de calçada
 - unidade: m²
 - quantidade: 500,00
@@ -298,7 +303,7 @@ então ele vê o orçamento "R00" na lista, com total de R$ 1.250,00.
 **CA-6.2 — detalhes do orçamento**
 Dado o mesmo orçamento R00,
 quando o André abre o R00,
-então ele vê a etapa "1. Serviços Preliminares" com subtotal de R$ 1.250,00 e, dentro dela, o item 1.1: SINAPI · 10/2026 · 89526 · Limpeza de calçada · m² · 500,00 · R$ 2,50 · R$ 1.250,00.
+então ele vê a etapa "1. Serviços Preliminares" com subtotal de R$ 1.250,00 e, dentro dela, o item 1.1: SINAPI · 10/2026 · EX001 · Limpeza de calçada · m² · 500,00 · R$ 2,50 · R$ 1.250,00.
 
 **CA-6.4 — aparência de planilha**
 Dado o orçamento R00 com a etapa "Serviços Preliminares" e os itens 1.1 (Limpeza de calçada, R$ 1.250,00) e 1.2 (Placa de obra, R$ 800,00),
@@ -413,6 +418,58 @@ então o cabeçalho tem fundo azul e texto branco, as linhas de etapa e a linha 
 Dado o orçamento aberto no celular,
 quando a planilha não cabe na largura da tela,
 então ela pode ser rolada para o lado, sem colunas espremidas.
+
+### 11. Exportar para Excel (v0.9)
+**CA-11.1 — exportar**
+Dado o orçamento R00 aberto, com BDI de 25% e TOTAL c/ BDI de R$ 126.856,32,
+quando o André clica em "Exportar Excel",
+então o navegador baixa o arquivo "Obra - R00.xlsx" e, ao abrir no Excel, a planilha mostra as mesmas etapas, itens e valores da tela, com TOTAL c/ BDI de 126.856,32.
+
+**CA-11.2 — fórmulas vivas**
+Dado o arquivo exportado aberto no Excel,
+quando o André muda a quantidade de um item,
+então o total do item, o subtotal da etapa e o TOTAL são recalculados pelo próprio Excel, com ARRED de 2 casas.
+
+**CA-11.3 — BDI na planilha**
+Dado o arquivo exportado aberto no Excel,
+quando o André muda o BDI no cabeçalho da planilha,
+então todos os preços c/ BDI e totais são recalculados.
+
+### 12. SINAPI e regime (v1.0)
+**CA-12.1 — regime padrão**
+Dado um orçamento criado antes da v1.0,
+quando o André o abre,
+então o cabeçalho mostra "Regime: Não desonerado".
+
+**CA-12.2 — busca por código**
+Dado o orçamento em regime não desonerado e a base SINAPI 11/2026 importada,
+quando o André abre a janela de serviço e digita "94990" na busca,
+então a composição 94990 aparece na lista com o preço de R$ 1.008,16.
+
+**CA-12.3 — busca por palavras, sem acento**
+Dado a janela de serviço aberta,
+quando o André digita "calcada concreto execucao",
+então a lista mostra composições cuja descrição contém "CALÇADA", "CONCRETO" e "EXECUÇÃO", entre elas a 94990.
+
+**CA-12.4 — escolher preenche os campos**
+Dado o orçamento em regime desonerado,
+quando o André escolhe a 94990 na lista,
+então os campos ficam: fonte SINAPI, código 94990, data-base 11/2026, unidade M3 e preço unitário 991,48; e, ao informar a quantidade e salvar, o item aparece na planilha.
+
+**CA-12.5 — trocar o regime não reprecifica**
+Dado um item SINAPI já lançado com o preço não desonerado,
+quando o André troca o regime do orçamento para desonerado,
+então o preço do item lançado continua o mesmo.
+
+**CA-12.6 — base só de leitura**
+Dado o André logado,
+quando ele tenta alterar ou apagar uma composição da base SINAPI pelo sistema,
+então o banco recusa.
+
+**CA-12.7 — importação automática**
+Dado a base com data-base 11/2026,
+quando a verificação diária encontra o SINAPI 12/2026 publicado e válido,
+então a base passa a ter só as composições de 12/2026, e os orçamentos existentes continuam com os mesmos valores.
 
 ---
 

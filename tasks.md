@@ -147,3 +147,5 @@
 - [X] **T26 — Duplicar orçamento**
   - Função duplicar_orcamento no banco e botão "Duplicar" na lista de orçamentos da obra (RN-22).
   - **Pronto quando:** CA-9.1 a CA-9.5 passam.
+
+- [ ] **Pendência** — alerta do npm na biblioteca uuid (via exceljs). Risco baixo; aguardar versão nova da exceljs. Não usar npm audit fix --force.
