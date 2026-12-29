@@ -192,7 +192,7 @@
 
 ## Fase 13 — Composições próprias (v1.5)
 
-- [ ] **T41 — Corrigir composições com custo zero** (RN-43). Pronto quando: CA-18.9 passa.
+- [x] **T41 — Corrigir composições com custo zero** (RN-43). Pronto quando: CA-18.9 passa.
 
 - [ ] **T42 — Base de insumos** (RN-36). Pronto quando: a importação traz 5.038 insumos do SINAPI e 1.820 da GOINFRA, e as composições não mudam.
 

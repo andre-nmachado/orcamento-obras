@@ -1096,3 +1096,139 @@ commit;
 select fonte, count(*) as composicoes,
        count(*) filter (where preco_nao_desonerado is null or preco_desonerado is null) as sem_preco
 from public.composicoes_referencia group by fonte order by fonte;
+
+
+-- ===== T42, spec v1.5 =====
+-- ============================================================
+-- T42 (spec v1.5, RN-36): base de insumos do SINAPI e da GOINFRA
+-- Rodar UMA vez no SQL Editor do Supabase. É tudo ou nada: se algo falhar, o banco volta a como estava.
+-- Cria a tabela vazia; quem a preenche é a importação pelo GitHub.
+-- ============================================================
+begin;
+
+-- 1) Tabela de insumos. SINAPI-SP = insumo do SINAPI sem preço em Goiás, com o preço de São Paulo.
+create table public.insumos_referencia (
+  fonte                text not null check (fonte in ('SINAPI', 'SINAPI-SP', 'GOINFRA')),
+  codigo               text not null check (btrim(codigo) <> ''),
+  descricao            text not null check (btrim(descricao) <> ''),
+  unidade              text not null check (btrim(unidade) <> ''),
+  classificacao        text not null,
+  preco_nao_desonerado numeric(14,2) not null check (preco_nao_desonerado > 0),
+  preco_desonerado     numeric(14,2) not null check (preco_desonerado > 0),
+  data_base            text not null check (data_base ~ '^(0[1-9]|1[0-2])/[0-9]{4}$'),
+  primary key (fonte, codigo)
+);
+
+-- 2) Usuário logado só consulta; ninguém altera pela tela.
+alter table public.insumos_referencia enable row level security;
+create policy insumos_ver on public.insumos_referencia for select to authenticated using (true);
+revoke all on public.insumos_referencia from anon, authenticated;
+grant select on public.insumos_referencia to authenticated, service_role;
+
+-- 3) Importações: agora recebem composições E insumos, e trocam os dois juntos.
+--    Se qualquer parte falhar, nada muda.
+drop function public.sinapi_importar(jsonb);
+create function public.sinapi_importar(p_dados jsonb, p_insumos jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd integer := coalesce(jsonb_array_length(p_dados), 0);
+  v_ins integer := coalesce(jsonb_array_length(p_insumos), 0);
+begin
+  if v_qtd < 5000 then
+    raise exception 'Importação recusada: só % composições (esperado mais de 5.000)', v_qtd;
+  end if;
+  if v_ins < 3000 then
+    raise exception 'Importação recusada: só % insumos (esperado mais de 3.000)', v_ins;
+  end if;
+  if (select count(distinct x->>'data_base') from jsonb_array_elements(p_dados || p_insumos) x) <> 1 then
+    raise exception 'Importação recusada: os dados precisam ter uma única data-base';
+  end if;
+
+  delete from public.composicoes_referencia where fonte = 'SINAPI';
+  insert into public.composicoes_referencia
+    (fonte, codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'SINAPI', codigo, descricao, unidade, grupo,
+         nullif(preco_nao_desonerado, 0), nullif(preco_desonerado, 0), data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text, grupo text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  delete from public.insumos_referencia where fonte in ('SINAPI', 'SINAPI-SP');
+  insert into public.insumos_referencia
+    (fonte, codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base)
+  select case when preco_sp then 'SINAPI-SP' else 'SINAPI' end,
+         codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_insumos) as t(
+    preco_sp boolean, codigo text, descricao text, unidade text, classificacao text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.sinapi_importar(jsonb, jsonb) from public, anon, authenticated;
+grant  execute on function public.sinapi_importar(jsonb, jsonb) to service_role;
+
+drop function public.goinfra_importar(jsonb);
+create function public.goinfra_importar(p_dados jsonb, p_insumos jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd   integer := coalesce(jsonb_array_length(p_dados), 0);
+  v_ins   integer := coalesce(jsonb_array_length(p_insumos), 0);
+  v_nova  text;
+  v_atual text;
+begin
+  if v_qtd < 1500 then
+    raise exception 'Importação recusada: só % serviços (esperado pelo menos 1.500)', v_qtd;
+  end if;
+  if v_ins < 1000 then
+    raise exception 'Importação recusada: só % insumos (esperado pelo menos 1.000)', v_ins;
+  end if;
+  if (select count(distinct x->>'data_base') from jsonb_array_elements(p_dados || p_insumos) x) <> 1 then
+    raise exception 'Importação recusada: os dados precisam ter uma única data-base';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_dados) x
+             where coalesce(btrim(x->>'descricao'), '') = ''
+                or coalesce(btrim(x->>'unidade'), '') = ''
+                or coalesce((x->>'preco_nao_desonerado')::numeric, 0) <= 0
+                or coalesce((x->>'preco_desonerado')::numeric, 0) <= 0) then
+    raise exception 'Importação recusada: há serviço sem descrição, unidade ou preço';
+  end if;
+
+  -- Mês novo não pode ser anterior ao da base atual (compara AAAAMM)
+  v_nova := p_dados->0->>'data_base';
+  select max(data_base) into v_atual from public.composicoes_referencia where fonte = 'GOINFRA';
+  if v_atual is not null and right(v_nova, 4) || left(v_nova, 2) < right(v_atual, 4) || left(v_atual, 2) then
+    raise exception 'Importação recusada: o arquivo (%) é mais antigo que a base atual (%)', v_nova, v_atual;
+  end if;
+
+  delete from public.composicoes_referencia where fonte = 'GOINFRA';
+  insert into public.composicoes_referencia
+    (fonte, codigo, descricao, unidade, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'GOINFRA', codigo, descricao, unidade, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  delete from public.insumos_referencia where fonte = 'GOINFRA';
+  insert into public.insumos_referencia
+    (fonte, codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'GOINFRA', codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_insumos) as t(
+    codigo text, descricao text, unidade text, classificacao text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.goinfra_importar(jsonb, jsonb) from public, anon, authenticated;
+grant  execute on function public.goinfra_importar(jsonb, jsonb) to service_role;
+
+commit;

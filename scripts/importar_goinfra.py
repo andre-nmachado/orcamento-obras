@@ -1,4 +1,4 @@
-"""T39: importação da GOINFRA Obras Civis — semiautomática (RN-35).
+"""T39/T42: importação da GOINFRA Obras Civis (serviços e insumos) — semiautomática (RN-35 e RN-36).
 
 Como funciona:
 1. O André baixa no site da GOINFRA os dois relatórios "Composição do Serviço" (com e sem desoneração).
@@ -19,6 +19,9 @@ import xlrd  # lê o formato .xls antigo, que a openpyxl não lê
 
 PASTA = 'dados'
 MINIMO_SERVICOS = 1500
+MINIMO_INSUMOS = 1000
+# Título da seção no relatório -> (classificação, coluna do preço na linha do insumo)
+SECOES = {'(B) Mãos-de-obra': ('MAO DE OBRA', 3), '(C) Materiais': ('MATERIAL', 3)}
 REGIMES = ('com', 'sem')  # com desoneração, sem desoneração
 
 
@@ -55,7 +58,8 @@ def ler_relatorio(caminho, regime, data_base):
     except Exception as e:
         falhar(f'não consegui abrir {nome}: {e}')
 
-    servicos = {}
+    servicos, insumos = {}, {}
+    secao = None  # seção de insumos do bloco atual
     tabela_ok = bdi_ok = False
     codigo = None  # serviço do bloco atual, ainda sem preço
     for i in range(planilha.nrows):
@@ -76,7 +80,7 @@ def ler_relatorio(caminho, regime, data_base):
                 falhar(f'{nome}: data-base ilegível na linha {i + 1}: {fim!r}')
             if m[1] != data_base:
                 falhar(f'{nome}: o nome diz {data_base}, mas o relatório diz {m[1]}')
-            tabela_ok, bdi_ok = True, False
+            tabela_ok, bdi_ok, secao = True, False, None
 
         elif inicio.startswith('Serviço:'):
             m = re.fullmatch(r'Serviço: (\d+) - (.+)', inicio, re.S)
@@ -89,6 +93,25 @@ def ler_relatorio(caminho, regime, data_base):
             descricao, unidade = m[2].strip(), unidade.removeprefix('Unidade:').strip()
             if not descricao or not unidade:
                 falhar(f'{nome}: o serviço {codigo} está sem descrição ou unidade')
+
+        elif inicio == 'Código Auxiliar':
+            titulo = str(linha[1]).strip()
+            if titulo not in SECOES:
+                falhar(f'{nome}: seção de insumos desconhecida na linha {i + 1}: {titulo}')
+            secao = SECOES[titulo]
+
+        elif re.match(r'\([A-E]\) Total', inicio):
+            secao = None
+
+        elif secao:  # linha de insumo: código, descrição, (unidade), preço, ..., consumo, total
+            classe, coluna = secao
+            unidade_ins = 'H' if classe == 'MAO DE OBRA' else str(linha[2]).strip()
+            preco = linha[coluna]
+            if not isinstance(preco, (int, float)) or preco <= 0:
+                falhar(f'{nome}: insumo {inicio} sem preço na linha {i + 1}')
+            insumo = (str(linha[1]).strip(), unidade_ins, classe, round(preco, 2))
+            if insumos.setdefault(inicio, insumo) != insumo:
+                falhar(f'{nome}: o insumo {inicio} aparece com dados diferentes no relatório')
 
         elif inicio.startswith('BDI:'):
             if inicio != 'BDI: 0,00%' or fim != 0:
@@ -109,7 +132,9 @@ def ler_relatorio(caminho, regime, data_base):
         falhar(f'{nome}: o serviço {codigo} está sem preço (o arquivo pode estar cortado)')
     if len(servicos) < MINIMO_SERVICOS:
         falhar(f'{nome}: só {len(servicos)} serviços (esperado pelo menos {MINIMO_SERVICOS})')
-    return servicos
+    if len(insumos) < MINIMO_INSUMOS:
+        falhar(f'{nome}: só {len(insumos)} insumos (esperado pelo menos {MINIMO_INSUMOS})')
+    return servicos, insumos
 
 
 def juntar(com, sem, data_base):
@@ -124,7 +149,18 @@ def juntar(com, sem, data_base):
              'data_base': data_base} for c in sem]
 
 
-def enviar(linhas):
+def juntar_insumos(com, sem, data_base):
+    if set(com) != set(sem):
+        falhar(f'os dois arquivos têm insumos diferentes: {sorted(set(com) ^ set(sem))[:10]}')
+    diferentes = [c for c in com if com[c][:3] != sem[c][:3]]
+    if diferentes:
+        falhar(f'insumos com descrição ou unidade diferente entre os dois arquivos: {diferentes[:10]}')
+    return [{'codigo': c, 'descricao': sem[c][0], 'unidade': sem[c][1], 'classificacao': sem[c][2],
+             'preco_nao_desonerado': sem[c][3], 'preco_desonerado': com[c][3],
+             'data_base': data_base} for c in sem]
+
+
+def enviar(linhas, insumos):
     url = os.environ['SUPABASE_URL'].rstrip('/')
     chave = os.environ['SUPABASE_SERVICE_ROLE_KEY']
     # Chave nova (sb_secret_...): só no cabeçalho apikey. Chave antiga (começa com eyJ): também no Authorization.
@@ -132,7 +168,7 @@ def enviar(linhas):
     if chave.startswith('eyJ'):
         cabecalhos['Authorization'] = f'Bearer {chave}'
     r = requests.post(f'{url}/rest/v1/rpc/goinfra_importar', headers=cabecalhos,
-                      data=json.dumps({'p_dados': linhas}), timeout=300)
+                      data=json.dumps({'p_dados': linhas, 'p_insumos': insumos}), timeout=300)
     if r.status_code >= 300:
         falhar(f'o banco recusou a importação: {r.status_code} {r.text[:500]}')
     return r.json()
@@ -141,10 +177,11 @@ def enviar(linhas):
 def main():
     data_base, arquivos = arquivos_do_mes()
     print(f'Mês: {data_base}')
-    com = ler_relatorio(arquivos['com'], 'com', data_base)
-    sem = ler_relatorio(arquivos['sem'], 'sem', data_base)
+    com, insumos_com = ler_relatorio(arquivos['com'], 'com', data_base)
+    sem, insumos_sem = ler_relatorio(arquivos['sem'], 'sem', data_base)
     linhas = juntar(com, sem, data_base)
-    print(f'Importados {enviar(linhas)} serviços da GOINFRA, data-base {data_base}.')
+    insumos = juntar_insumos(insumos_com, insumos_sem, data_base)
+    print(f'Importados {enviar(linhas, insumos)} serviços e {len(insumos)} insumos da GOINFRA, data-base {data_base}.')
     exemplo = next((l for l in linhas if l['codigo'] == '020100'), linhas[0])
     print(f'Conferência: {exemplo["codigo"]} = R$ {exemplo["preco_nao_desonerado"]} (não des.) / '
           f'R$ {exemplo["preco_desonerado"]} (des.)')

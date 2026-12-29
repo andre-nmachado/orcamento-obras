@@ -1,4 +1,4 @@
-"""T30: importação do SINAPI (composições de Goiás) — semiautomática.
+"""T30/T42: importação do SINAPI (composições e insumos de Goiás) — semiautomática.
 
 Como funciona:
 1. O André baixa o ZIP do mês no site da Caixa (a Caixa não aceita downloads por robôs).
@@ -16,8 +16,10 @@ import openpyxl
 import requests
 
 UF = 'GO'
+UF_RESERVA = 'SP'  # insumo sem preço em Goiás usa o de São Paulo, como o próprio SINAPI faz (RN-36)
 PASTA = 'dados'
 MINIMO_COMPOSICOES = 5000
+MINIMO_INSUMOS = 3000
 MAXIMO_SEM_PRECO = 0.30  # o SINAPI publica cerca de 20% das composições com custo 0,00
 
 SUPABASE_URL = os.environ['SUPABASE_URL'].rstrip('/')
@@ -85,13 +87,67 @@ def numero(v):
     return round(float(v), 2) or None  # custo 0,00 quer dizer "sem preço" (RN-43)
 
 
+def ler_aba_insumos(livro, aba):
+    """Lê ISD (não desonerado) ou ICD (desonerado). Preço de Goiás; se não houver, o de São Paulo."""
+    ws = livro[aba]
+    mes = None; col = col_reserva = None; dados = {}
+    for i, r in enumerate(ws.iter_rows(values_only=True)):
+        if i == 2:
+            mes = r[1]
+        if i == 9:
+            if UF not in r or UF_RESERVA not in r or str(r[1]).split() != ['Código', 'do', 'Insumo']:
+                falhar(f'cabeçalho inesperado na aba {aba} (o formato pode ter mudado)')
+            col, col_reserva = r.index(UF), r.index(UF_RESERVA)
+        if i < 10 or r[1] is None:
+            continue
+        preco, reserva = numero(r[col]), False
+        if preco is None:
+            preco, reserva = numero(r[col_reserva]), True
+        dados[str(int(r[1]))] = (r[0], r[2], r[3], preco, reserva)
+    return mes, dados
+
+
+def extrair_insumos(livro, data_base):
+    mes_nd, nao_des = ler_aba_insumos(livro, 'ISD')
+    mes_de, des = ler_aba_insumos(livro, 'ICD')
+    if mes_nd != data_base or mes_de != data_base:
+        falhar(f'os insumos são de outro mês: {mes_nd} e {mes_de} (composições: {data_base})')
+    if set(nao_des) != set(des):
+        falhar('as abas de insumos desonerado e não desonerado têm códigos diferentes')
+    insumos = []
+    for cod, (classe, desc, unid, preco, reserva) in nao_des.items():
+        if reserva != des[cod][4]:
+            falhar(f'o insumo {cod} tem preço em {UF} só em um dos regimes')
+        insumos.append({
+            'codigo': cod,
+            'descricao': (desc or '').strip(),
+            'unidade': (unid or '').strip(),
+            'classificacao': (classe or '').strip(),
+            'preco_nao_desonerado': preco,
+            'preco_desonerado': des[cod][3],
+            'preco_sp': reserva,
+            'data_base': data_base,
+        })
+    return insumos
+
+
+def conferir_insumos(insumos):
+    if len(insumos) < MINIMO_INSUMOS:
+        falhar(f'só {len(insumos)} insumos (esperado mais de {MINIMO_INSUMOS})')
+    ruins = [x['codigo'] for x in insumos if not (x['descricao'] and x['unidade'] and x['classificacao']
+                                                  and x['preco_nao_desonerado'] and x['preco_desonerado'])]
+    if ruins:
+        falhar(f'{len(ruins)} insumos sem descrição, unidade ou preço: {ruins[:10]}')
+    print(f'Insumos com preço de {UF_RESERVA}: {sum(x["preco_sp"] for x in insumos)} de {len(insumos)}')
+
+
 def extrair(conteudo_zip):
     z = zipfile.ZipFile(io.BytesIO(conteudo_zip))
     nomes = [n for n in z.namelist() if re.search(r'SINAPI_Refer.ncia_.*\.xlsx$', n)]
     if len(nomes) != 1:
         falhar(f'esperava 1 planilha de Referência no ZIP, achei {nomes}')
     livro = openpyxl.load_workbook(io.BytesIO(z.read(nomes[0])), read_only=True)
-    for aba in ('CSD', 'CCD'):
+    for aba in ('CSD', 'CCD', 'ISD', 'ICD'):
         if aba not in livro.sheetnames:
             falhar(f'aba {aba} não existe (o formato pode ter mudado)')
     mes_nd, nao_des = ler_aba(livro, 'CSD')
@@ -111,7 +167,7 @@ def extrair(conteudo_zip):
             'preco_desonerado': numero(des[cod][3]),
             'data_base': mes_nd,
         })
-    return mes_nd, linhas
+    return mes_nd, linhas, extrair_insumos(livro, mes_nd)
 
 
 def conferir(linhas):
@@ -139,16 +195,17 @@ def main():
         falhar(f'o arquivo ({mes:02d}/{ano}) é mais antigo que a base atual ({atual})')
 
     with open(caminho, 'rb') as f:
-        data_base, linhas = extrair(f.read())
+        data_base, linhas, insumos = extrair(f.read())
     if data_base != f'{mes:02d}/{ano}':
         falhar(f'o nome do arquivo diz {mes:02d}/{ano}, mas a planilha diz {data_base}')
     conferir(linhas)
+    conferir_insumos(insumos)
 
     r = requests.post(f'{SUPABASE_URL}/rest/v1/rpc/sinapi_importar', headers=CABECALHOS,
-                      data=json.dumps({'p_dados': linhas}), timeout=300)
+                      data=json.dumps({'p_dados': linhas, 'p_insumos': insumos}), timeout=300)
     if r.status_code >= 300:
         falhar(f'o banco recusou a importação: {r.status_code} {r.text[:500]}')
-    print(f'Importadas {r.json()} composições de {UF}, data-base {data_base}.')
+    print(f'Importados {r.json()} composições e {len(insumos)} insumos do SINAPI, data-base {data_base}.')
     exemplo = next((l for l in linhas if l['codigo'] == '94990'), linhas[0])
     print(f'Conferência: {exemplo["codigo"]} = R$ {exemplo["preco_nao_desonerado"]} (não des.) / '
           f'R$ {exemplo["preco_desonerado"]} (des.)')

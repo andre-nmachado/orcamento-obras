@@ -83,6 +83,15 @@ Todas as tabelas têm `id` (chave primária, gerada automaticamente) e `criado_e
 | preco_nao_desonerado, preco_desonerado | numeric(14,2) | opcionais (o SINAPI tem composições sem preço) |
 | data_base | text | obrigatório, formato MM/AAAA |
 
+**insumos_referencia** *(v1.5, RN-36)* — insumos para montar as composições próprias; só leitura para os usuários
+| Coluna | Tipo | Regra |
+|---|---|---|
+| fonte | text | chave com o código; `SINAPI`, `SINAPI-SP` ou `GOINFRA` |
+| codigo | text | chave com a fonte |
+| descricao, unidade, classificacao | text | obrigatórios |
+| preco_nao_desonerado, preco_desonerado | numeric(14,2) | obrigatórios, maiores que zero |
+| data_base | text | obrigatório, formato MM/AAAA |
+
 **Tipos numéricos:** quantidade e preço usam `numeric` (decimal exato), **nunca** `float`/`real`. Isso evita erros de arredondamento do computador.
 
 **Sem colunas de total ou de número**: são calculados nas views (RN-06, RN-07).
