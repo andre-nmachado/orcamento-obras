@@ -44,7 +44,7 @@ def arquivo_mais_recente():
 
 
 def data_base_atual():
-    r = requests.get(f'{SUPABASE_URL}/rest/v1/sinapi_composicoes?select=data_base&limit=1',
+    r = requests.get(f'{SUPABASE_URL}/rest/v1/composicoes_referencia?fonte=eq.SINAPI&select=data_base&limit=1',
                      headers=CABECALHOS, timeout=30)
     r.raise_for_status()
     dados = r.json()

@@ -841,3 +841,195 @@ end;
 $$;
 revoke execute on function public.goinfra_importar(jsonb) from public, anon, authenticated;
 grant  execute on function public.goinfra_importar(jsonb) to service_role;
+
+
+-- ===== T40, spec v1.4 =====
+-- ============================================================
+-- T40 (spec v1.4; RN-26, RN-29 e RN-30): busca, comparativo e atualização com SINAPI e GOINFRA
+-- Rodar no SQL Editor do Supabase ANTES de publicar o site novo.
+-- Só cria/atualiza funções; não altera nenhum dado. O site atual continua funcionando.
+-- ============================================================
+begin;
+
+-- 1) Busca nas duas fontes (RN-26): até 30 resultados de CADA fonte, SINAPI primeiro.
+create or replace function public.buscar_referencia(p_termo text)
+returns setof public.composicoes_referencia
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  with achados as (
+    select r.fonte, r.codigo,
+           row_number() over (partition by r.fonte order by length(r.codigo), r.codigo) as posicao
+    from public.composicoes_referencia r
+    where case
+      when btrim(p_termo) ~ '^[0-9]+$' then r.codigo like btrim(p_termo) || '%'
+      else not exists (
+        select 1
+        from regexp_split_to_table(lower(unaccent(btrim(p_termo))), '\s+') as palavra
+        where palavra <> ''
+          and lower(unaccent(r.descricao)) not like '%' || palavra || '%'
+      )
+    end
+  )
+  select r.*
+  from achados a
+  join public.composicoes_referencia r on r.fonte = a.fonte and r.codigo = a.codigo
+  where a.posicao <= 30
+  order by case r.fonte when 'SINAPI' then 1 else 2 end, a.posicao;
+$$;
+revoke execute on function public.buscar_referencia(text) from public, anon;
+grant  execute on function public.buscar_referencia(text) to authenticated;
+
+-- 2) Comparativo de regimes (RN-29): cada item usa o preço atual da própria fonte.
+--    data_base passa a trazer as fontes comparadas, ex.: "SINAPI 11/2026 · GOINFRA 08/2026".
+create or replace function public.comparar_regimes(
+  p_orcamento_id bigint, p_bdi_nao_desonerado numeric, p_bdi_desonerado numeric)
+returns table (
+  total_nao_desonerado numeric, total_desonerado numeric, diferenca numeric,
+  data_base text, itens_comparados integer, itens_nao_comparados text[]
+)
+language plpgsql
+stable
+security invoker
+set search_path = public
+as $$
+begin
+  if p_bdi_nao_desonerado is null or p_bdi_desonerado is null then
+    raise exception 'Informe o BDI dos dois regimes';
+  end if;
+  if p_bdi_nao_desonerado < 0 or p_bdi_desonerado < 0 then
+    raise exception 'O BDI não pode ser negativo';
+  end if;
+  if p_bdi_nao_desonerado <> round(p_bdi_nao_desonerado, 2) or p_bdi_desonerado <> round(p_bdi_desonerado, 2) then
+    raise exception 'O BDI deve ter no máximo 2 casas decimais';
+  end if;
+  if not exists (select 1 from public.orcamentos where id = p_orcamento_id) then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  -- diferenca = desonerado − não desonerado (negativo: o desonerado sai mais barato)
+  return query
+  with precos as (
+    select
+      ic.numero_etapa, ic.numero_item, ic.numero, ic.quantidade,
+      r.fonte as fonte_base, r.data_base as data_da_base,
+      (r.codigo is not null) as achou,
+      coalesce(r.preco_nao_desonerado, ic.preco_unitario) as preco_nd,
+      coalesce(r.preco_desonerado,     ic.preco_unitario) as preco_d
+    from public.itens_calculados ic
+    left join public.composicoes_referencia r
+      on r.fonte = upper(btrim(ic.fonte))
+     and r.codigo = btrim(ic.codigo)
+     and r.preco_nao_desonerado is not null
+     and r.preco_desonerado is not null
+    where ic.orcamento_id = p_orcamento_id
+  ),
+  totais as (
+    select
+      coalesce(sum(round(p.quantidade * round(p.preco_nd * (1 + p_bdi_nao_desonerado / 100), 2), 2)), 0) as t_nd,
+      coalesce(sum(round(p.quantidade * round(p.preco_d  * (1 + p_bdi_desonerado     / 100), 2), 2)), 0) as t_d,
+      (count(*) filter (where p.achou))::integer as comparados,
+      coalesce(array_agg(p.numero order by p.numero_etapa, p.numero_item) filter (where not p.achou), '{}') as fora
+    from precos p
+  ),
+  bases as (
+    select string_agg(b.fonte_base || ' ' || b.data_da_base, ' · '
+                      order by case b.fonte_base when 'SINAPI' then 1 else 2 end) as texto
+    from (select distinct p.fonte_base, p.data_da_base from precos p where p.achou) b
+  )
+  select t.t_nd, t.t_d, t.t_d - t.t_nd, bases.texto, t.comparados, t.fora
+  from totais t cross join bases;
+end;
+$$;
+revoke execute on function public.comparar_regimes(bigint, numeric, numeric) from public, anon;
+grant  execute on function public.comparar_regimes(bigint, numeric, numeric) to authenticated;
+
+-- 3) Prévia da atualização (RN-30): itens SINAPI e GOINFRA, cada um pela própria fonte. Não grava nada.
+create or replace function public.previa_atualizacao(p_orcamento_id bigint)
+returns table (
+  item_id bigint, numero text, fonte text, codigo text, descricao text,
+  preco_atual numeric, data_base_atual text,
+  preco_novo numeric, data_base_nova text, situacao text
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  with base as (
+    select
+      ic.id, ic.numero, upper(btrim(ic.fonte)) as fonte, ic.codigo, ic.descricao,
+      ic.preco_unitario, ic.data_base, ic.numero_etapa, ic.numero_item,
+      r.codigo as codigo_base, r.data_base as data_base_nova,
+      case o.regime when 'desonerado' then r.preco_desonerado else r.preco_nao_desonerado end as preco_novo
+    from public.itens_calculados ic
+    join public.orcamentos o on o.id = ic.orcamento_id
+    left join public.composicoes_referencia r
+      on r.fonte = upper(btrim(ic.fonte)) and r.codigo = btrim(ic.codigo)
+    where ic.orcamento_id = p_orcamento_id
+      and upper(btrim(ic.fonte)) in ('SINAPI', 'GOINFRA')
+  )
+  select
+    b.id, b.numero, b.fonte, b.codigo, b.descricao, b.preco_unitario, b.data_base,
+    b.preco_novo, b.data_base_nova,
+    case
+      when b.codigo_base is null then 'Código não encontrado na base'
+      when b.preco_novo is null then 'Sem preço na base'
+      when b.preco_novo = b.preco_unitario and b.data_base_nova = b.data_base then 'Já atualizado'
+      else 'Será atualizado'
+    end
+  from base b
+  order by b.numero_etapa, b.numero_item;
+$$;
+revoke execute on function public.previa_atualizacao(bigint) from public, anon;
+grant  execute on function public.previa_atualizacao(bigint) to authenticated;
+
+-- 4) Aplicar: grava preço e data-base só nos itens "Será atualizado". Devolve quantos mudaram.
+create or replace function public.atualizar_precos(p_orcamento_id bigint)
+returns integer
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_qtd integer;
+begin
+  if not exists (select 1 from public.orcamentos where id = p_orcamento_id) then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  update public.itens i
+     set preco_unitario = p.preco_novo,
+         data_base      = p.data_base_nova
+    from public.previa_atualizacao(p_orcamento_id) p
+   where p.item_id = i.id
+     and p.situacao = 'Será atualizado';
+  get diagnostics v_qtd = row_count;
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.atualizar_precos(bigint) from public, anon;
+grant  execute on function public.atualizar_precos(bigint) to authenticated;
+
+commit;
+
+-- Conferência (CA-17.1 e CA-17.2): GOINFRA | 08/2026 | 1955 e SINAPI | 11/2026 | 10757
+select fonte, data_base, count(*) as composicoes
+from public.composicoes_referencia group by fonte, data_base order by fonte;
+
+
+-- ===== T40 (limpeza), spec v1.4 =====
+-- ============================================================
+-- T40, parte final: apaga o que ficou sem uso depois da tabela única.
+-- Rodar só DEPOIS de publicar o site novo e de os testes da T40 passarem.
+-- Apaga a cópia de segurança do SINAPI feita na T38. A tabela em uso (composicoes_referencia) não é tocada.
+-- ============================================================
+begin;
+drop function if exists public.atualizar_precos_sinapi(bigint);
+drop function if exists public.previa_atualizacao_sinapi(bigint);
+drop function if exists public.buscar_sinapi(text);
+drop view     if exists public.sinapi_composicoes;
+drop table    if exists public.sinapi_composicoes_antiga;
+commit;

@@ -191,14 +191,14 @@ table[border] thead th {
 }
 
 /* ---------- T29: busca no SINAPI ---------- */
-.busca-sinapi {
+.busca-referencia {
   background: var(--azul-claro);
   border-radius: 8px;
   padding: 4px 12px 12px;
   margin-bottom: 8px;
 }
 
-.resultados-sinapi {
+.resultados-busca {
   list-style: none;
   margin: 6px 0 0;
   padding: 0;
@@ -209,15 +209,24 @@ table[border] thead th {
   border-radius: 6px;
 }
 
-.resultados-sinapi li {
+.resultados-busca li {
   padding: 6px 10px;
   font-size: 13px;
   cursor: pointer;
   border-bottom: 1px solid #eef1f4;
 }
 
-.resultados-sinapi li:hover {
+.resultados-busca li:hover {
   background: #fffbe6;
+}
+
+/* T40: título de cada fonte na lista da busca (fica preso no topo ao rolar) */
+.resultados-busca li.titulo-fonte {
+  position: sticky;
+  top: 0;
+  background: #e3e8ee;
+  font-weight: bold;
+  cursor: default;
 }
 /* Fase C: Curva ABC, comparativo e avisos */
 .aviso { color: #1b6e2e; background: #e8f5ea; padding: 8px 12px; border-radius: 6px; }

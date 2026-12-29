@@ -79,10 +79,10 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [editandoResponsavel, setEditandoResponsavel] = useState(false)
   const [novoResponsavel, setNovoResponsavel] = useState(RESPONSAVEL_VAZIO)
 
-  // T29: busca no SINAPI dentro da janela de serviço
-  const [termoSinapi, setTermoSinapi] = useState('')
-  const [resultadosSinapi, setResultadosSinapi] = useState([])
-  const [buscandoSinapi, setBuscandoSinapi] = useState(false)
+  // T29/T40: busca nas bases SINAPI e GOINFRA dentro da janela de serviço
+  const [termoBusca, setTermoBusca] = useState('')
+  const [resultadosBusca, setResultadosBusca] = useState([])
+  const [buscando, setBuscando] = useState(false)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [versao, setVersao] = useState(0)
@@ -144,17 +144,17 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
   // Espera o usuário parar de digitar (300 ms) antes de buscar
   useEffect(() => {
-    const termo = termoSinapi.trim()
-    if (termo.length < 3) return // com menos de 3 caracteres a lista nem aparece (ver listaSinapi)
+    const termo = termoBusca.trim()
+    if (termo.length < 3) return // com menos de 3 caracteres a lista nem aparece (ver listaBusca)
     const espera = setTimeout(async () => {
-      setBuscandoSinapi(true)
-      const { data, error } = await supabase.rpc('buscar_sinapi', { p_termo: termo })
-      setBuscandoSinapi(false)
-      if (error) { setErro('Erro na busca do SINAPI: ' + error.message); return }
-      setResultadosSinapi(data)
+      setBuscando(true)
+      const { data, error } = await supabase.rpc('buscar_referencia', { p_termo: termo })
+      setBuscando(false)
+      if (error) { setErro('Erro na busca: ' + error.message); return }
+      setResultadosBusca(data)
     }, 300)
     return () => clearTimeout(espera)
-  }, [termoSinapi])
+  }, [termoBusca])
 
   // ---------- BDI (T22) ----------
   function iniciarEdicaoBdi() {
@@ -251,10 +251,10 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     setComparativo(data[0])
   }
 
-  // ---------- Atualizar preços SINAPI (T33) ----------
+  // ---------- Atualizar preços (T33/T40) ----------
   async function abrirAtualizacao() {
     setErro(''); setAviso('')
-    const { data, error } = await supabase.rpc('previa_atualizacao_sinapi', { p_orcamento_id: orcamento.id })
+    const { data, error } = await supabase.rpc('previa_atualizacao', { p_orcamento_id: orcamento.id })
     if (error) { setErro('Erro ao preparar a atualização: ' + error.message); return }
     setPrevia(data)
     setJanela('atualizar')
@@ -262,10 +262,10 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
   async function confirmarAtualizacao() {
     setErro('')
-    const { data, error } = await supabase.rpc('atualizar_precos_sinapi', { p_orcamento_id: orcamento.id })
+    const { data, error } = await supabase.rpc('atualizar_precos', { p_orcamento_id: orcamento.id })
     if (error) { setErro('Erro ao atualizar os preços: ' + error.message); return }
     fecharJanela()
-    setAviso(`${data} ${data === 1 ? 'item atualizado' : 'itens atualizados'} para a base SINAPI atual.`)
+    setAviso(`${data} ${data === 1 ? 'item atualizado' : 'itens atualizados'} para a base atual.`)
     setVersao(versao + 1)
   }
 
@@ -276,7 +276,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     setJanela(tipo)
   }
 
-  // ---------- Regime e SINAPI (T28/T29) ----------
+  // ---------- Regime e busca nas bases (T28/T29/T40) ----------
   async function alterarRegime(e) {
     setErro('')
     const novo = e.target.value
@@ -293,20 +293,20 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     const preco = precoDoRegime(c)
     setNovoItem({
       ...novoItem,
-      fonte: 'SINAPI',
+      fonte: c.fonte,
       codigo: c.codigo,
       data_base: c.data_base,
       descricao: c.descricao,
       unidade: c.unidade,
       preco_unitario: preco === null ? '' : String(preco),
     })
-    setTermoSinapi('')
-    setResultadosSinapi([])
+    setTermoBusca('')
+    setResultadosBusca([])
   }
 
   function fecharJanela() {
-    setTermoSinapi('')
-    setResultadosSinapi([])
+    setTermoBusca('')
+    setResultadosBusca([])
     setJanela(null)
     setCurvaAbc([])
     setComparativo(null)
@@ -416,7 +416,11 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   }
 
   const regimeTexto = regime === 'desonerado' ? 'Desonerado' : 'Não desonerado'
-  const listaSinapi = termoSinapi.trim().length >= 3 ? resultadosSinapi : []
+  const listaBusca = termoBusca.trim().length >= 3 ? resultadosBusca : []
+  // T40: separa os resultados por fonte, SINAPI primeiro (RN-26)
+  const gruposBusca = ['SINAPI', 'GOINFRA']
+    .map((fonte) => ({ fonte, composicoes: listaBusca.filter((c) => c.fonte === fonte) }))
+    .filter((g) => g.composicoes.length > 0)
   const referencias = resumirReferencias(itens)
 
   return (
@@ -491,7 +495,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
       <div className="nao-imprimir" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
         <button onClick={abrirCurvaAbc} disabled={itens.length === 0}>Curva ABC</button>
         <button onClick={abrirComparativo} disabled={itens.length === 0}>Comparar regimes</button>
-        <button onClick={abrirAtualizacao} disabled={itens.length === 0}>Atualizar preços SINAPI</button>
+        <button onClick={abrirAtualizacao} disabled={itens.length === 0}>Atualizar preços</button>
         <button onClick={imprimir}>Imprimir / PDF</button>
         <button onClick={baixarExcel}>Exportar Excel</button>
         <div style={{ position: 'relative' }}>
@@ -646,7 +650,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
             {janela === 'comparar' && (
               <form onSubmit={comparar}>
                 <h3 style={{ marginTop: 0 }}>Comparar regimes</h3>
-                <p><small>Usa os preços da base SINAPI atual nos dois regimes. Itens que não são do SINAPI
+                <p><small>Usa os preços atuais das bases SINAPI e GOINFRA nos dois regimes. Itens de outras fontes
                   (ou cujo código não está na base) entram com o próprio preço nos dois.</small></p>
                 {erro && <p style={{ color: 'red' }}>{erro}</p>}
                 <p>BDI não desonerado (%)</p>
@@ -662,7 +666,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
                 {comparativo && (
                   <div className="resultado-comparativo">
-                    <p>Base SINAPI: <b>{comparativo.data_base}</b></p>
+                    <p>Base: <b>{comparativo.data_base || 'nenhum item na base'}</b></p>
                     <p>Não desonerado: <b>R$ {formatarNumero(comparativo.total_nao_desonerado)}</b></p>
                     <p>Desonerado: <b>R$ {formatarNumero(comparativo.total_desonerado)}</b></p>
                     <p>
@@ -672,7 +676,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                             {' '}(diferença de R$ {formatarNumero(Math.abs(comparativo.diferenca))})</>}
                     </p>
                     <p><small>
-                      {comparativo.itens_comparados} {comparativo.itens_comparados === 1 ? 'item comparado' : 'itens comparados'} pelo SINAPI.
+                      {comparativo.itens_comparados} {comparativo.itens_comparados === 1 ? 'item comparado' : 'itens comparados'} pela base.
                       {comparativo.itens_nao_comparados.length > 0 &&
                         ` Com o mesmo preço nos dois: ${comparativo.itens_nao_comparados.join(', ')}.`}
                     </small></p>
@@ -683,10 +687,10 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
             {janela === 'atualizar' && (
               <>
-                <h3 style={{ marginTop: 0 }}>Atualizar preços SINAPI</h3>
+                <h3 style={{ marginTop: 0 }}>Atualizar preços</h3>
                 {erro && <p style={{ color: 'red' }}>{erro}</p>}
                 {previa.length === 0 ? (
-                  <p>Este orçamento não tem itens com fonte SINAPI.</p>
+                  <p>Este orçamento não tem itens com fonte SINAPI ou GOINFRA.</p>
                 ) : (
                   <>
                     <p>
@@ -698,7 +702,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                       <table className="planilha">
                         <thead>
                           <tr>
-                            <th>Item</th><th>Código</th><th>Descrição</th>
+                            <th>Item</th><th>Fonte</th><th>Código</th><th>Descrição</th>
                             <th className="num">Preço atual (R$)</th><th>Data-base</th>
                             <th className="num">Preço novo (R$)</th><th>Data-base nova</th><th>Situação</th>
                           </tr>
@@ -707,6 +711,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                           {previa.map((p) => (
                             <tr key={p.item_id} className={p.situacao === 'Será atualizado' ? 'linha-item aberto' : 'linha-item'}>
                               <td>{p.numero}</td>
+                              <td>{p.fonte}</td>
                               <td>{p.codigo}</td>
                               <td>{p.descricao}</td>
                               <td className="num">{formatarNumero(p.preco_atual)}</td>
@@ -762,21 +767,26 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                   ))}
                 </select>
 
-                <div className="busca-sinapi">
-                  <p><b>Buscar no SINAPI</b> ({regime === 'desonerado' ? 'desonerado' : 'não desonerado'})</p>
-                  <input value={termoSinapi} onChange={(e) => setTermoSinapi(e.target.value)}
+                <div className="busca-referencia">
+                  <p><b>Buscar no SINAPI e na GOINFRA</b> ({regime === 'desonerado' ? 'desonerado' : 'não desonerado'})</p>
+                  <input value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)}
                          placeholder="Código (ex.: 94990) ou palavras (ex.: calçada concreto)" style={{ width: '100%' }} />
-                  {buscandoSinapi && <small>Buscando...</small>}
-                  {!buscandoSinapi && termoSinapi.trim().length >= 3 && listaSinapi.length === 0 && (
+                  {buscando && <small>Buscando...</small>}
+                  {!buscando && termoBusca.trim().length >= 3 && listaBusca.length === 0 && (
                     <small>Nenhuma composição encontrada</small>
                   )}
-                  {listaSinapi.length > 0 && (
-                    <ul className="resultados-sinapi">
-                      {listaSinapi.map((c) => (
-                        <li key={c.codigo} onClick={() => escolherComposicao(c)}>
-                          <b>{c.codigo}</b> — {c.descricao} ({c.unidade}) —{' '}
-                          {precoDoRegime(c) === null ? 'sem preço' : 'R$ ' + formatarNumero(precoDoRegime(c))}
-                        </li>
+                  {gruposBusca.length > 0 && (
+                    <ul className="resultados-busca">
+                      {gruposBusca.map((g) => (
+                        <Fragment key={g.fonte}>
+                          <li className="titulo-fonte">{g.fonte} {g.composicoes[0].data_base}</li>
+                          {g.composicoes.map((c) => (
+                            <li key={c.codigo} onClick={() => escolherComposicao(c)}>
+                              <b>{c.codigo}</b> — {c.descricao} ({c.unidade}) —{' '}
+                              {precoDoRegime(c) === null ? 'sem preço' : 'R$ ' + formatarNumero(precoDoRegime(c))}
+                            </li>
+                          ))}
+                        </Fragment>
                       ))}
                     </ul>
                   )}
