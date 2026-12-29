@@ -1327,3 +1327,184 @@ grant select on public.composicoes_proprias_itens_calculados, public.composicoes
                 public.composicoes_proprias_calculadas to authenticated;
 
 commit;
+
+
+
+-- ===== T44, spec v1.5 =====
+-- ============================================================
+-- T44 (spec v1.5; RN-37, RN-38 e RN-41): funções da tela "Minhas composições"
+-- Rodar no SQL Editor do Supabase ANTES de publicar o site novo. Só cria funções; não altera nenhum dado.
+-- ============================================================
+begin;
+
+-- 1) Busca de insumos e composições para montar a CPU (RN-38). Até 30 resultados de cada bloco.
+--    Mão de obra: primeiro as composições "com encargos complementares". Equipamento: primeiro CHP e CHI.
+--    Material: primeiro os insumos. Serviço: primeiro as composições.
+create or replace function public.buscar_para_cpu(p_termo text, p_grupo text)
+returns table (
+  origem text, fonte text, codigo text, descricao text, unidade text,
+  preco_nao_desonerado numeric, preco_desonerado numeric, data_base text
+)
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  with tudo as (
+    select 'COMPOSICAO' as origem, c.fonte, c.codigo, c.descricao, c.unidade,
+           c.preco_nao_desonerado, c.preco_desonerado, c.data_base,
+           case
+             when p_grupo = 'MAO DE OBRA' and c.descricao ilike '%com encargos complementares%' then 0
+             when p_grupo = 'EQUIPAMENTO' and upper(c.unidade) in ('CHP', 'CHI') then 0
+             else 1
+           end as prioridade
+    from public.composicoes_referencia c
+    union all
+    select 'INSUMO', i.fonte, i.codigo, i.descricao, i.unidade,
+           i.preco_nao_desonerado, i.preco_desonerado, i.data_base,
+           case
+             when p_grupo = 'MAO DE OBRA' and i.classificacao = 'MAO DE OBRA' then 0
+             when p_grupo = 'EQUIPAMENTO' and i.classificacao like 'EQUIPAMENTO%' then 0
+             when p_grupo = 'MATERIAL'    and i.classificacao = 'MATERIAL' then 0
+             else 1
+           end
+    from public.insumos_referencia i
+  ),
+  achados as (
+    select t.*,
+           row_number() over (partition by t.origem, t.fonte
+                              order by t.prioridade, length(t.codigo), t.codigo) as posicao
+    from tudo t
+    where case
+      when btrim(p_termo) = '' then false
+      when btrim(p_termo) ~ '^[0-9]+$' then t.codigo like btrim(p_termo) || '%'
+      else upper(t.codigo) = upper(btrim(p_termo))
+        or not exists (
+          select 1
+          from regexp_split_to_table(lower(unaccent(btrim(p_termo))), '\s+') as palavra
+          where palavra <> ''
+            and lower(unaccent(t.descricao)) not like '%' || palavra || '%'
+        )
+    end
+  )
+  select a.origem, a.fonte, a.codigo, a.descricao, a.unidade,
+         a.preco_nao_desonerado, a.preco_desonerado, a.data_base
+  from achados a
+  where a.posicao <= 30
+  order by case when (a.origem = 'INSUMO') = (p_grupo = 'MATERIAL') then 0 else 1 end,
+           case a.fonte when 'SINAPI' then 1 when 'SINAPI-SP' then 2 else 3 end,
+           a.posicao;
+$$;
+revoke execute on function public.buscar_para_cpu(text, text) from public, anon;
+grant  execute on function public.buscar_para_cpu(text, text) to authenticated;
+
+-- 2) Duplicar uma composição, com todos os itens, informando o código da cópia.
+create or replace function public.duplicar_composicao(p_composicao_id bigint, p_codigo text)
+returns bigint
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_novo bigint;
+begin
+  if p_codigo is null or btrim(p_codigo) = '' then
+    raise exception 'Informe o código da composição';
+  end if;
+
+  insert into public.composicoes_proprias (codigo, descricao, unidade)
+  select btrim(p_codigo), descricao, unidade from public.composicoes_proprias where id = p_composicao_id
+  returning id into v_novo;
+  if v_novo is null then
+    raise exception 'Composição não encontrada';
+  end if;
+
+  insert into public.composicoes_proprias_itens
+    (composicao_id, grupo, origem, fonte, codigo, descricao, unidade, coeficiente,
+     preco_nao_desonerado, preco_desonerado, data_base)
+  select v_novo, grupo, origem, fonte, codigo, descricao, unidade, coeficiente,
+         preco_nao_desonerado, preco_desonerado, data_base
+  from public.composicoes_proprias_itens
+  where composicao_id = p_composicao_id
+  order by criado_em, id;
+
+  return v_novo;
+end;
+$$;
+revoke execute on function public.duplicar_composicao(bigint, text) from public, anon;
+grant  execute on function public.duplicar_composicao(bigint, text) to authenticated;
+
+-- 3) Prévia da atualização dos preços da CPU (RN-41). Só itens escolhidos nas bases; não grava nada.
+--    Um insumo pode passar de SINAPI-SP para SINAPI (ou o contrário), por isso a fonte também vem na prévia.
+create or replace function public.previa_atualizacao_cpu(p_composicao_id bigint)
+returns table (
+  item_id bigint, codigo text, descricao text,
+  fonte_atual text, preco_nd_atual numeric, preco_d_atual numeric, data_base_atual text,
+  fonte_nova text, preco_nd_novo numeric, preco_d_novo numeric, data_base_nova text, situacao text
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  with base as (
+    select 'COMPOSICAO' as origem, c.fonte as familia, c.fonte, c.codigo,
+           c.preco_nao_desonerado, c.preco_desonerado, c.data_base
+    from public.composicoes_referencia c
+    union all
+    select 'INSUMO', case i.fonte when 'SINAPI-SP' then 'SINAPI' else i.fonte end, i.fonte, i.codigo,
+           i.preco_nao_desonerado, i.preco_desonerado, i.data_base
+    from public.insumos_referencia i
+  )
+  select it.id, it.codigo, it.descricao,
+         it.fonte, it.preco_nao_desonerado, it.preco_desonerado, it.data_base,
+         b.fonte, b.preco_nao_desonerado, b.preco_desonerado, b.data_base,
+         case
+           when b.codigo is null then 'Código não encontrado na base'
+           when b.preco_nao_desonerado is null or b.preco_desonerado is null then 'Sem preço na base'
+           when b.preco_nao_desonerado is not distinct from it.preco_nao_desonerado
+            and b.preco_desonerado is not distinct from it.preco_desonerado
+            and b.data_base = it.data_base and b.fonte = it.fonte then 'Já atualizado'
+           else 'Será atualizado'
+         end
+  from public.composicoes_proprias_itens it
+  left join base b
+    on b.origem = it.origem and b.codigo = btrim(it.codigo)
+   and b.familia = case it.fonte when 'SINAPI-SP' then 'SINAPI' else it.fonte end
+  where it.composicao_id = p_composicao_id and it.origem <> 'DIGITADO'
+  order by case it.grupo when 'EQUIPAMENTO' then 1 when 'MAO DE OBRA' then 2 when 'MATERIAL' then 3 else 4 end,
+           it.criado_em, it.id;
+$$;
+revoke execute on function public.previa_atualizacao_cpu(bigint) from public, anon;
+grant  execute on function public.previa_atualizacao_cpu(bigint) to authenticated;
+
+-- 4) Aplicar a atualização. Devolve quantos itens mudaram.
+create or replace function public.atualizar_precos_cpu(p_composicao_id bigint)
+returns integer
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_qtd integer;
+begin
+  if not exists (select 1 from public.composicoes_proprias where id = p_composicao_id) then
+    raise exception 'Composição não encontrada';
+  end if;
+
+  update public.composicoes_proprias_itens i
+     set fonte                = p.fonte_nova,
+         preco_nao_desonerado = p.preco_nd_novo,
+         preco_desonerado     = p.preco_d_novo,
+         data_base            = p.data_base_nova
+    from public.previa_atualizacao_cpu(p_composicao_id) p
+   where p.item_id = i.id
+     and p.situacao = 'Será atualizado';
+  get diagnostics v_qtd = row_count;
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.atualizar_precos_cpu(bigint) from public, anon;
+grant  execute on function public.atualizar_precos_cpu(bigint) to authenticated;
+
+commit;

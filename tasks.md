@@ -196,7 +196,7 @@
 
 - [x] **T42 — Base de insumos** (RN-36). Pronto quando: a importação traz 5.038 insumos do SINAPI e 1.820 da GOINFRA, e as composições não mudam.
 
-- [ ] **T43 — CPU no banco** (RN-37 a RN-39). Pronto quando: CA-18.1, CA-18.3 e CA-18.8 passam no banco.
+- [x] **T43 — CPU no banco** (RN-37 a RN-39). Pronto quando: CA-18.1, CA-18.3 e CA-18.8 passam no banco.
 
 - [ ] **T44 — Tela "Minhas composições"** (RN-37, RN-38 e botão de atualizar da RN-41). Pronto quando: CA-18.1 a CA-18.3 e CA-18.2B passam na tela.
 

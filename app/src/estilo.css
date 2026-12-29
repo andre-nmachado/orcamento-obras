@@ -228,6 +228,19 @@ table[border] thead th {
   font-weight: bold;
   cursor: default;
 }
+/* T44: tela da composição própria */
+.marca-insumo {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fdebd0;
+  color: #7a4b00;
+  font-size: 11px;
+}
+.campos-lado-a-lado { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.campos-lado-a-lado label { flex: 1 1 160px; }
+.campos-lado-a-lado input, .campo-largo input { display: block; width: 100%; margin-top: 4px; }
+.campo-largo { display: block; margin-top: 12px; }
 /* Fase C: Curva ABC, comparativo e avisos */
 .aviso { color: #1b6e2e; background: #e8f5ea; padding: 8px 12px; border-radius: 6px; }
 .planilha tr.classe-a td:last-child { color: #b00020; }
