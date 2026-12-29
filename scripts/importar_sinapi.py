@@ -1,4 +1,4 @@
-"""T30/T42: importação do SINAPI (composições e insumos de Goiás) — semiautomática.
+"""T30/T42/T46: importação do SINAPI (composições, insumos e coeficientes de Goiás) — semiautomática.
 
 Como funciona:
 1. O André baixa o ZIP do mês no site da Caixa (a Caixa não aceita downloads por robôs).
@@ -20,6 +20,7 @@ UF_RESERVA = 'SP'  # insumo sem preço em Goiás usa o de São Paulo, como o pr�
 PASTA = 'dados'
 MINIMO_COMPOSICOES = 5000
 MINIMO_INSUMOS = 3000
+MINIMO_ITENS = 40000
 MAXIMO_SEM_PRECO = 0.30  # o SINAPI publica cerca de 20% das composições com custo 0,00
 
 SUPABASE_URL = os.environ['SUPABASE_URL'].rstrip('/')
@@ -54,6 +55,16 @@ def data_base_atual():
     return dados[0]['data_base'] if dados else None
 
 
+def ler_codigo(cod, aba):
+    """Na planilha, o código pode ser um número ou uma fórmula de link que contém o número."""
+    if isinstance(cod, str) and not cod.strip().isdigit():
+        m = re.search(r'MATCH\((\d+),', cod) or re.search(r',(\d+)\)$', cod)
+        if not m:
+            falhar(f'código ilegível na aba {aba}: {cod!r}')
+        cod = m.group(1)
+    return str(int(cod))
+
+
 def ler_aba(livro, aba):
     ws = livro[aba]
     mes = None; linha_uf = None; coluna = None; dados = {}
@@ -71,13 +82,7 @@ def ler_aba(livro, aba):
             continue
         if i < 10 or r[1] is None:
             continue
-        cod = r[1]
-        if isinstance(cod, str):
-            m = re.search(r'MATCH\((\d+),', cod) or re.search(r',(\d+)\)$', cod)
-            if not m:
-                falhar(f'código ilegível na aba {aba}: {cod!r}')
-            cod = m.group(1)
-        dados[str(int(cod))] = (r[0], r[2], r[3], r[coluna])
+        dados[ler_codigo(r[1], aba)] = (r[0], r[2], r[3], r[coluna])
     return mes, dados
 
 
@@ -131,6 +136,37 @@ def extrair_insumos(livro, data_base):
     return insumos
 
 
+def extrair_itens(livro, linhas, insumos, data_base):
+    """Lê a aba Analítico: do que é feita cada composição, com os coeficientes (RN-42)."""
+    composicoes = {l['codigo'] for l in linhas}
+    na_base = {'COMPOSICAO': composicoes, 'INSUMO': {x['codigo'] for x in insumos}}
+    itens = []; zerados = fora = 0
+    for i, r in enumerate(livro['Analítico'].iter_rows(values_only=True)):
+        if i == 2 and r[1] != data_base:
+            falhar(f'a aba Analítico é de outro mês: {r[1]}')
+        if i == 9 and [str(c).split()[0] for c in r[1:7]] != ['Código', 'Tipo', 'Código', 'Descrição', 'Unidade', 'Coeficiente']:
+            falhar('cabeçalho inesperado na aba Analítico (o formato pode ter mudado)')
+        if i < 10 or r[1] is None or not r[2]:  # sem tipo de item = linha de título da composição
+            continue
+        comp, tipo, cod, coef = ler_codigo(r[1], 'Analítico'), r[2], ler_codigo(r[3], 'Analítico'), r[6]
+        if tipo not in na_base or comp not in composicoes or not isinstance(coef, (int, float)) or coef < 0:
+            falhar(f'item ilegível na aba Analítico, linha {i + 1}')
+        if coef == 0:  # coeficiente zero não muda o custo
+            zerados += 1
+            continue
+        item = [comp, tipo[0], cod, coef]
+        if cod not in na_base[tipo]:  # item sem preço: não está na base, então leva descrição e unidade
+            item += [(r[4] or '').strip(), (r[5] or '').strip()]
+            fora += 1
+        itens.append(item)
+    if len(itens) < MINIMO_ITENS:
+        falhar(f'só {len(itens)} itens de composição (esperado mais de {MINIMO_ITENS})')
+    if {x[0] for x in itens} != composicoes:
+        falhar('há composições sem nenhum item na aba Analítico')
+    print(f'Itens de composição: {len(itens)} ({fora} fora da base de preços, {zerados} com coeficiente zero ignorados)')
+    return itens
+
+
 def conferir_insumos(insumos):
     if len(insumos) < MINIMO_INSUMOS:
         falhar(f'só {len(insumos)} insumos (esperado mais de {MINIMO_INSUMOS})')
@@ -147,7 +183,7 @@ def extrair(conteudo_zip):
     if len(nomes) != 1:
         falhar(f'esperava 1 planilha de Referência no ZIP, achei {nomes}')
     livro = openpyxl.load_workbook(io.BytesIO(z.read(nomes[0])), read_only=True)
-    for aba in ('CSD', 'CCD', 'ISD', 'ICD'):
+    for aba in ('CSD', 'CCD', 'ISD', 'ICD', 'Analítico'):
         if aba not in livro.sheetnames:
             falhar(f'aba {aba} não existe (o formato pode ter mudado)')
     mes_nd, nao_des = ler_aba(livro, 'CSD')
@@ -167,7 +203,8 @@ def extrair(conteudo_zip):
             'preco_desonerado': numero(des[cod][3]),
             'data_base': mes_nd,
         })
-    return mes_nd, linhas, extrair_insumos(livro, mes_nd)
+    insumos = extrair_insumos(livro, mes_nd)
+    return mes_nd, linhas, insumos, extrair_itens(livro, linhas, insumos, mes_nd)
 
 
 def conferir(linhas):
@@ -195,17 +232,17 @@ def main():
         falhar(f'o arquivo ({mes:02d}/{ano}) é mais antigo que a base atual ({atual})')
 
     with open(caminho, 'rb') as f:
-        data_base, linhas, insumos = extrair(f.read())
+        data_base, linhas, insumos, itens = extrair(f.read())
     if data_base != f'{mes:02d}/{ano}':
         falhar(f'o nome do arquivo diz {mes:02d}/{ano}, mas a planilha diz {data_base}')
     conferir(linhas)
     conferir_insumos(insumos)
 
     r = requests.post(f'{SUPABASE_URL}/rest/v1/rpc/sinapi_importar', headers=CABECALHOS,
-                      data=json.dumps({'p_dados': linhas, 'p_insumos': insumos}), timeout=300)
+                      data=json.dumps({'p_dados': linhas, 'p_insumos': insumos, 'p_itens': itens}), timeout=300)
     if r.status_code >= 300:
         falhar(f'o banco recusou a importação: {r.status_code} {r.text[:500]}')
-    print(f'Importados {r.json()} composições e {len(insumos)} insumos do SINAPI, data-base {data_base}.')
+    print(f'Importados {r.json()} composições, {len(insumos)} insumos e {len(itens)} itens do SINAPI, data-base {data_base}.')
     exemplo = next((l for l in linhas if l['codigo'] == '94990'), linhas[0])
     print(f'Conferência: {exemplo["codigo"]} = R$ {exemplo["preco_nao_desonerado"]} (não des.) / '
           f'R$ {exemplo["preco_desonerado"]} (des.)')

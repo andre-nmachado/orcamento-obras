@@ -1,5 +1,5 @@
-// T44: lista "Minhas composições" (RN-37)
-import { useEffect, useState } from 'react'
+// T44: lista "Minhas composições" (RN-37). T46: copiar uma composição da base (RN-42)
+import { Fragment, useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { formatarNumero } from '../formatar'
 
@@ -13,6 +13,13 @@ function Composicoes({ aoAbrir }) {
   const [erro, setErro] = useState('')
   const [versao, setVersao] = useState(0)
 
+  // T46: copiar do SINAPI ou da GOINFRA
+  const [copiando, setCopiando] = useState(false)
+  const [termo, setTermo] = useState('')
+  const [resultados, setResultados] = useState([])
+  const [buscando, setBuscando] = useState(false)
+  const [escolhida, setEscolhida] = useState(null)
+
   useEffect(() => {
     async function carregar() {
       const { data, error } = await supabase
@@ -25,6 +32,40 @@ function Composicoes({ aoAbrir }) {
     carregar()
   }, [versao])
 
+  // T46: espera 300 ms sem digitar e ignora a resposta se o termo já mudou
+  useEffect(() => {
+    const limpo = termo.trim()
+    if (limpo.length < 3) return
+    let cancelada = false
+    const espera = setTimeout(async () => {
+      setBuscando(true)
+      const { data, error } = await supabase.rpc('buscar_servico', { p_termo: limpo })
+      if (cancelada) return
+      setBuscando(false)
+      if (error) { setErro('Erro na busca: ' + error.message); return }
+      setResultados(data.filter((r) => r.fonte !== 'PRÓPRIA')) // para copiar uma CPU sua, use "Duplicar"
+    }, 300)
+    return () => { cancelada = true; clearTimeout(espera) }
+  }, [termo])
+
+  function trocarModo(copiar) {
+    setErro('')
+    setCopiando(copiar)
+    setEscolhida(null)
+    setTermo('')
+    setResultados([])
+    setBuscando(false)
+    setNova(NOVA_VAZIA)
+  }
+
+  function escolher(r) {
+    setErro('')
+    setEscolhida(r)
+    setNova({ ...nova, descricao: r.descricao, unidade: r.unidade })
+    setTermo('')
+    setResultados([])
+  }
+
   function alterarCampo(e) {
     setNova({ ...nova, [e.target.name]: e.target.value })
   }
@@ -32,19 +73,25 @@ function Composicoes({ aoAbrir }) {
   async function criar(evento) {
     evento.preventDefault()
     setErro('')
+    if (copiando && !escolhida) { setErro('Escolha a composição que vai ser copiada'); return }
     if (nova.codigo.trim() === '') { setErro('Informe o código da composição'); return }
     if (nova.descricao.trim() === '') { setErro('Informe a descrição da composição'); return }
     if (nova.unidade.trim() === '') { setErro('Informe a unidade da composição'); return }
 
-    const { data, error } = await supabase.from('composicoes_proprias')
-      .insert({ codigo: nova.codigo.trim(), descricao: nova.descricao.trim(), unidade: nova.unidade.trim() })
-      .select('id').single()
+    const { data, error } = copiando
+      ? await supabase.rpc('copiar_composicao', {
+          p_fonte: escolhida.fonte, p_codigo_base: escolhida.codigo,
+          p_codigo: nova.codigo.trim(), p_descricao: nova.descricao.trim(),
+        })
+      : await supabase.from('composicoes_proprias')
+          .insert({ codigo: nova.codigo.trim(), descricao: nova.descricao.trim(), unidade: nova.unidade.trim() })
+          .select('id').single()
     if (error) {
       if (error.code === '23505') setErro(`Já existe uma composição com o código ${nova.codigo.trim()}`)
       else setErro('Erro ao criar composição: ' + error.message)
       return
     }
-    aoAbrir(data.id) // abre direto, para já adicionar os itens
+    aoAbrir(copiando ? data : data.id) // abre direto, para já mexer nos itens
   }
 
   function iniciarDuplicacao(c) {
@@ -81,6 +128,11 @@ function Composicoes({ aoAbrir }) {
     if (valor === null) return 'falta preço'
     return formatarNumero(valor)
   }
+
+  const lista = termo.trim().length >= 3 ? resultados : []
+  const grupos = ['SINAPI', 'GOINFRA']
+    .map((fonte) => ({ fonte, linhas: lista.filter((r) => r.fonte === fonte) }))
+    .filter((g) => g.linhas.length > 0)
 
   return (
     <div>
@@ -132,16 +184,48 @@ function Composicoes({ aoAbrir }) {
       )}
 
       <h2>Nova composição</h2>
+      <p>
+        <label><input type="radio" checked={!copiando} onChange={() => trocarModo(false)} /> Começar do zero</label>{' '}
+        <label style={{ marginLeft: 16 }}>
+          <input type="radio" checked={copiando} onChange={() => trocarModo(true)} /> Copiar do SINAPI ou da GOINFRA e adaptar
+        </label>
+      </p>
       <form onSubmit={criar}>
+        {copiando && (
+          <div className="busca-referencia" style={{ maxWidth: 700 }}>
+            <p><b>Qual composição copiar?</b></p>
+            <input value={termo} onChange={(e) => setTermo(e.target.value)}
+                   placeholder="Código (ex.: 104658) ou palavras (ex.: piso podotátil)" style={{ width: '100%' }} />
+            {buscando && <small>Buscando...</small>}
+            {!buscando && termo.trim().length >= 3 && grupos.length === 0 && <small>Nada encontrado</small>}
+            {grupos.length > 0 && (
+              <ul className="resultados-busca">
+                {grupos.map((g) => (
+                  <Fragment key={g.fonte}>
+                    <li className="titulo-fonte">{g.fonte} {g.linhas[0].data_base}</li>
+                    {g.linhas.map((r) => (
+                      <li key={r.codigo} onClick={() => escolher(r)}>
+                        <b>{r.codigo}</b> — {r.descricao} ({r.unidade}) —{' '}
+                        {r.preco_nao_desonerado === null ? 'sem preço' : 'R$ ' + formatarNumero(r.preco_nao_desonerado)}
+                      </li>
+                    ))}
+                  </Fragment>
+                ))}
+              </ul>
+            )}
+            {escolhida && <p>Copiar: <b>{escolhida.fonte} {escolhida.codigo}</b> — {escolhida.descricao}</p>}
+          </div>
+        )}
         <p>Código</p>
         <input name="codigo" value={nova.codigo} onChange={alterarCampo} placeholder="Ex.: CPU001" style={{ width: 160 }} />
         <p>Descrição</p>
         <input name="descricao" value={nova.descricao} onChange={alterarCampo}
                placeholder="Ex.: Dreno em muro de contenção" style={{ width: '100%', maxWidth: 700 }} />
         <p>Unidade</p>
-        <input name="unidade" value={nova.unidade} onChange={alterarCampo} placeholder="Ex.: m²" style={{ width: 160 }} />
+        <input name="unidade" value={nova.unidade} onChange={alterarCampo} placeholder="Ex.: m²"
+               disabled={copiando} style={{ width: 160 }} />
         <br />
-        <button type="submit" style={{ marginTop: 15 }}>Criar composição</button>
+        <button type="submit" style={{ marginTop: 15 }}>{copiando ? 'Copiar composição' : 'Criar composição'}</button>
       </form>
     </div>
   )

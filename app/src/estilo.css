@@ -59,7 +59,8 @@ textarea:focus {
   box-shadow: 0 0 0 3px var(--azul-claro);
 }
 
-select:disabled {
+select:disabled,
+input:disabled {
   background: #eee;
   color: #888;
 }

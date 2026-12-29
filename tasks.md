@@ -200,6 +200,6 @@
 
 - [x] **T44 — Tela "Minhas composições"** (RN-37, RN-38 e botão de atualizar da RN-41). Pronto quando: CA-18.1 a CA-18.3 e CA-18.2B passam na tela.
 
-- [ ] **T45 — CPU no orçamento** (RN-40, RN-41). Pronto quando: CA-18.4 a CA-18.6 passam.
+- [x] **T45 — CPU no orçamento** (RN-40, RN-41). Pronto quando: CA-18.4 a CA-18.6 passam.
 
 - [ ] **T46 — Copiar da base** (RN-42). Importa também os coeficientes das composições. Pronto quando: CA-18.7 passa.

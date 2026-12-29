@@ -1686,3 +1686,226 @@ revoke execute on function public.previa_atualizacao(bigint) from public, anon;
 grant  execute on function public.previa_atualizacao(bigint) to authenticated;
 
 commit;
+
+
+
+-- ===== T46, spec v1.5 =====
+-- ============================================================
+-- T46 (spec v1.5, RN-42): copiar uma composição do SINAPI ou da GOINFRA para adaptar
+-- Rodar UMA vez no SQL Editor do Supabase. É tudo ou nada: se algo falhar, o banco volta a como estava.
+-- Cria a tabela dos coeficientes vazia; quem a preenche é a importação pelo GitHub.
+-- ============================================================
+begin;
+
+-- 1) Do que é feita cada composição das bases: itens e coeficientes.
+--    descricao e unidade só vêm preenchidas quando o item não existe na base (item publicado sem preço).
+create table public.composicoes_referencia_itens (
+  fonte             text not null check (fonte in ('SINAPI', 'GOINFRA')),
+  codigo_composicao text not null,
+  ordem             integer not null,
+  origem            text not null check (origem in ('INSUMO', 'COMPOSICAO')),
+  codigo_item       text not null check (btrim(codigo_item) <> ''),
+  coeficiente       numeric not null check (coeficiente > 0),
+  descricao         text,
+  unidade           text,
+  primary key (fonte, codigo_composicao, ordem)
+);
+alter table public.composicoes_referencia_itens enable row level security;
+create policy referencia_itens_ver on public.composicoes_referencia_itens for select to authenticated using (true);
+revoke all on public.composicoes_referencia_itens from anon, authenticated;
+grant select on public.composicoes_referencia_itens to authenticated, service_role;
+
+-- 2) As importações passam a trazer também os itens, na mesma troca (tudo ou nada).
+--    p_itens é uma lista de [composição, "C" ou "I", código do item, coeficiente, descrição, unidade].
+drop function public.sinapi_importar(jsonb, jsonb);
+create function public.sinapi_importar(p_dados jsonb, p_insumos jsonb, p_itens jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd integer := coalesce(jsonb_array_length(p_dados), 0);
+  v_ins integer := coalesce(jsonb_array_length(p_insumos), 0);
+begin
+  if v_qtd < 5000 then
+    raise exception 'Importação recusada: só % composições (esperado mais de 5.000)', v_qtd;
+  end if;
+  if v_ins < 3000 then
+    raise exception 'Importação recusada: só % insumos (esperado mais de 3.000)', v_ins;
+  end if;
+  if coalesce(jsonb_array_length(p_itens), 0) < 40000 then
+    raise exception 'Importação recusada: só % itens de composição (esperado mais de 40.000)', coalesce(jsonb_array_length(p_itens), 0);
+  end if;
+  if (select count(distinct x->>'data_base') from jsonb_array_elements(p_dados || p_insumos) x) <> 1 then
+    raise exception 'Importação recusada: os dados precisam ter uma única data-base';
+  end if;
+
+  delete from public.composicoes_referencia where fonte = 'SINAPI';
+  insert into public.composicoes_referencia
+    (fonte, codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'SINAPI', codigo, descricao, unidade, grupo,
+         nullif(preco_nao_desonerado, 0), nullif(preco_desonerado, 0), data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text, grupo text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  delete from public.insumos_referencia where fonte in ('SINAPI', 'SINAPI-SP');
+  insert into public.insumos_referencia
+    (fonte, codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base)
+  select case when preco_sp then 'SINAPI-SP' else 'SINAPI' end,
+         codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_insumos) as t(
+    preco_sp boolean, codigo text, descricao text, unidade text, classificacao text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  delete from public.composicoes_referencia_itens where fonte = 'SINAPI';
+  insert into public.composicoes_referencia_itens
+    (fonte, codigo_composicao, ordem, origem, codigo_item, coeficiente, descricao, unidade)
+  select 'SINAPI', x->>0, ordem, case x->>1 when 'C' then 'COMPOSICAO' else 'INSUMO' end,
+         x->>2, (x->>3)::numeric, x->>4, x->>5
+  from jsonb_array_elements(p_itens) with ordinality as t(x, ordem);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.sinapi_importar(jsonb, jsonb, jsonb) from public, anon, authenticated;
+grant  execute on function public.sinapi_importar(jsonb, jsonb, jsonb) to service_role;
+
+drop function public.goinfra_importar(jsonb, jsonb);
+create function public.goinfra_importar(p_dados jsonb, p_insumos jsonb, p_itens jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd   integer := coalesce(jsonb_array_length(p_dados), 0);
+  v_ins   integer := coalesce(jsonb_array_length(p_insumos), 0);
+  v_nova  text;
+  v_atual text;
+begin
+  if v_qtd < 1500 then
+    raise exception 'Importação recusada: só % serviços (esperado pelo menos 1.500)', v_qtd;
+  end if;
+  if v_ins < 1000 then
+    raise exception 'Importação recusada: só % insumos (esperado pelo menos 1.000)', v_ins;
+  end if;
+  if coalesce(jsonb_array_length(p_itens), 0) < 7000 then
+    raise exception 'Importação recusada: só % itens de composição (esperado mais de 7.000)', coalesce(jsonb_array_length(p_itens), 0);
+  end if;
+  if (select count(distinct x->>'data_base') from jsonb_array_elements(p_dados || p_insumos) x) <> 1 then
+    raise exception 'Importação recusada: os dados precisam ter uma única data-base';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_dados) x
+             where coalesce(btrim(x->>'descricao'), '') = ''
+                or coalesce(btrim(x->>'unidade'), '') = ''
+                or coalesce((x->>'preco_nao_desonerado')::numeric, 0) <= 0
+                or coalesce((x->>'preco_desonerado')::numeric, 0) <= 0) then
+    raise exception 'Importação recusada: há serviço sem descrição, unidade ou preço';
+  end if;
+
+  -- Mês novo não pode ser anterior ao da base atual (compara AAAAMM)
+  v_nova := p_dados->0->>'data_base';
+  select max(data_base) into v_atual from public.composicoes_referencia where fonte = 'GOINFRA';
+  if v_atual is not null and right(v_nova, 4) || left(v_nova, 2) < right(v_atual, 4) || left(v_atual, 2) then
+    raise exception 'Importação recusada: o arquivo (%) é mais antigo que a base atual (%)', v_nova, v_atual;
+  end if;
+
+  delete from public.composicoes_referencia where fonte = 'GOINFRA';
+  insert into public.composicoes_referencia
+    (fonte, codigo, descricao, unidade, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'GOINFRA', codigo, descricao, unidade, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  delete from public.insumos_referencia where fonte = 'GOINFRA';
+  insert into public.insumos_referencia
+    (fonte, codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'GOINFRA', codigo, descricao, unidade, classificacao, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_insumos) as t(
+    codigo text, descricao text, unidade text, classificacao text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  delete from public.composicoes_referencia_itens where fonte = 'GOINFRA';
+  insert into public.composicoes_referencia_itens
+    (fonte, codigo_composicao, ordem, origem, codigo_item, coeficiente, descricao, unidade)
+  select 'GOINFRA', x->>0, ordem, case x->>1 when 'C' then 'COMPOSICAO' else 'INSUMO' end,
+         x->>2, (x->>3)::numeric, x->>4, x->>5
+  from jsonb_array_elements(p_itens) with ordinality as t(x, ordem);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.goinfra_importar(jsonb, jsonb, jsonb) from public, anon, authenticated;
+grant  execute on function public.goinfra_importar(jsonb, jsonb, jsonb) to service_role;
+
+-- 3) Copiar: cria uma CPU do usuário com todos os itens da composição escolhida, com os preços atuais.
+create function public.copiar_composicao(p_fonte text, p_codigo_base text, p_codigo text, p_descricao text)
+returns bigint
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_base public.composicoes_referencia%rowtype;
+  v_novo bigint;
+begin
+  if p_codigo is null or btrim(p_codigo) = '' then
+    raise exception 'Informe o código da composição';
+  end if;
+  if p_descricao is null or btrim(p_descricao) = '' then
+    raise exception 'Informe a descrição da composição';
+  end if;
+  select * into v_base from public.composicoes_referencia where fonte = p_fonte and codigo = p_codigo_base;
+  if not found then
+    raise exception 'Composição não encontrada na base';
+  end if;
+
+  insert into public.composicoes_proprias (codigo, descricao, unidade)
+  values (btrim(p_codigo), btrim(p_descricao), v_base.unidade)
+  returning id into v_novo;
+
+  insert into public.composicoes_proprias_itens
+    (composicao_id, grupo, origem, fonte, codigo, descricao, unidade, coeficiente,
+     preco_nao_desonerado, preco_desonerado, data_base)
+  select v_novo,
+         case
+           when c.descricao ilike '%com encargos complementares%' then 'MAO DE OBRA'
+           when upper(c.unidade) in ('CHP', 'CHI')                then 'EQUIPAMENTO'
+           when it.origem = 'COMPOSICAO'                          then 'SERVICO'
+           when i.classificacao in ('MAO DE OBRA', 'ENCARGOS COMPLEMENTARES') then 'MAO DE OBRA'
+           when i.classificacao like 'EQUIPAMENTO%'               then 'EQUIPAMENTO'
+           when i.classificacao = 'SERVIÇOS'                      then 'SERVICO'
+           else 'MATERIAL'
+         end,
+         it.origem, coalesce(i.fonte, it.fonte), it.codigo_item,
+         coalesce(c.descricao, i.descricao, it.descricao, 'Item ' || it.codigo_item),
+         coalesce(c.unidade, i.unidade, it.unidade, '-'),
+         it.coeficiente,
+         coalesce(c.preco_nao_desonerado, i.preco_nao_desonerado),
+         coalesce(c.preco_desonerado, i.preco_desonerado),
+         v_base.data_base
+  from public.composicoes_referencia_itens it
+  left join public.composicoes_referencia c
+    on it.origem = 'COMPOSICAO' and c.fonte = it.fonte and c.codigo = it.codigo_item
+  left join public.insumos_referencia i
+    on it.origem = 'INSUMO' and i.codigo = it.codigo_item
+   and (i.fonte = it.fonte or (it.fonte = 'SINAPI' and i.fonte = 'SINAPI-SP'))
+  where it.fonte = p_fonte and it.codigo_composicao = p_codigo_base
+  order by it.ordem;
+  if not found then
+    raise exception 'Esta composição não tem itens na base';
+  end if;
+
+  return v_novo;
+end;
+$$;
+revoke execute on function public.copiar_composicao(text, text, text, text) from public, anon;
+grant  execute on function public.copiar_composicao(text, text, text, text) to authenticated;
+
+-- 4) Limpeza: a busca antiga do orçamento foi trocada pela buscar_servico na T45.
+drop function if exists public.buscar_referencia(text);
+
+commit;

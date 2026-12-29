@@ -92,6 +92,15 @@ Todas as tabelas têm `id` (chave primária, gerada automaticamente) e `criado_e
 | preco_nao_desonerado, preco_desonerado | numeric(14,2) | obrigatórios, maiores que zero |
 | data_base | text | obrigatório, formato MM/AAAA |
 
+**composicoes_referencia_itens** *(v1.5, RN-42)* — do que é feita cada composição das bases; só leitura para os usuários
+| Coluna | Tipo | Regra |
+|---|---|---|
+| fonte, codigo_composicao, ordem | text, text, integer | chave |
+| origem | text | `INSUMO` ou `COMPOSICAO` |
+| codigo_item | text | obrigatório |
+| coeficiente | numeric | maior que zero |
+| descricao, unidade | text | só quando o item não está nas bases de preço |
+
 **composicoes_proprias** *(v1.5, RN-37)* — uma linha por CPU, de cada usuário
 | Coluna | Tipo | Regra |
 |---|---|---|
