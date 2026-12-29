@@ -198,7 +198,7 @@
 
 - [x] **T43 — CPU no banco** (RN-37 a RN-39). Pronto quando: CA-18.1, CA-18.3 e CA-18.8 passam no banco.
 
-- [ ] **T44 — Tela "Minhas composições"** (RN-37, RN-38 e botão de atualizar da RN-41). Pronto quando: CA-18.1 a CA-18.3 e CA-18.2B passam na tela.
+- [x] **T44 — Tela "Minhas composições"** (RN-37, RN-38 e botão de atualizar da RN-41). Pronto quando: CA-18.1 a CA-18.3 e CA-18.2B passam na tela.
 
 - [ ] **T45 — CPU no orçamento** (RN-40, RN-41). Pronto quando: CA-18.4 a CA-18.6 passam.
 

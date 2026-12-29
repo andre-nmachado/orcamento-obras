@@ -79,7 +79,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
   const [editandoResponsavel, setEditandoResponsavel] = useState(false)
   const [novoResponsavel, setNovoResponsavel] = useState(RESPONSAVEL_VAZIO)
 
-  // T29/T40: busca nas bases SINAPI e GOINFRA dentro da janela de serviço
+  // T29/T40/T45: busca no SINAPI, na GOINFRA e nas composições próprias, na janela de serviço
   const [termoBusca, setTermoBusca] = useState('')
   const [resultadosBusca, setResultadosBusca] = useState([])
   const [buscando, setBuscando] = useState(false)
@@ -148,7 +148,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
     if (termo.length < 3) return // com menos de 3 caracteres a lista nem aparece (ver listaBusca)
     const espera = setTimeout(async () => {
       setBuscando(true)
-      const { data, error } = await supabase.rpc('buscar_referencia', { p_termo: termo })
+      const { data, error } = await supabase.rpc('buscar_servico', { p_termo: termo })
       setBuscando(false)
       if (error) { setErro('Erro na busca: ' + error.message); return }
       setResultadosBusca(data)
@@ -291,6 +291,12 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
   function escolherComposicao(c) {
     const preco = precoDoRegime(c)
+    // T45: CPU sem itens ou com item sem preço ainda não tem custo (RN-42)
+    if (c.fonte === 'PRÓPRIA' && preco === null) {
+      setErro(`A composição ${c.codigo} ainda não tem custo. Complete os itens em "Minhas composições".`)
+      return
+    }
+    setErro('')
     setNovoItem({
       ...novoItem,
       fonte: c.fonte,
@@ -417,8 +423,8 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
 
   const regimeTexto = regime === 'desonerado' ? 'Desonerado' : 'Não desonerado'
   const listaBusca = termoBusca.trim().length >= 3 ? resultadosBusca : []
-  // T40: separa os resultados por fonte, SINAPI primeiro (RN-26)
-  const gruposBusca = ['SINAPI', 'GOINFRA']
+  // T40/T45: separa os resultados por fonte, nesta ordem (RN-26 e RN-40)
+  const gruposBusca = ['SINAPI', 'GOINFRA', 'PRÓPRIA']
     .map((fonte) => ({ fonte, composicoes: listaBusca.filter((c) => c.fonte === fonte) }))
     .filter((g) => g.composicoes.length > 0)
   const referencias = resumirReferencias(itens)
@@ -650,7 +656,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
             {janela === 'comparar' && (
               <form onSubmit={comparar}>
                 <h3 style={{ marginTop: 0 }}>Comparar regimes</h3>
-                <p><small>Usa os preços atuais das bases SINAPI e GOINFRA nos dois regimes. Itens de outras fontes
+                <p><small>Usa os preços atuais do SINAPI, da GOINFRA e das composições próprias nos dois regimes. Itens de outras fontes
                   (ou cujo código não está na base) entram com o próprio preço nos dois.</small></p>
                 {erro && <p style={{ color: 'red' }}>{erro}</p>}
                 <p>BDI não desonerado (%)</p>
@@ -690,7 +696,7 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                 <h3 style={{ marginTop: 0 }}>Atualizar preços</h3>
                 {erro && <p style={{ color: 'red' }}>{erro}</p>}
                 {previa.length === 0 ? (
-                  <p>Este orçamento não tem itens com fonte SINAPI ou GOINFRA.</p>
+                  <p>Este orçamento não tem itens com fonte SINAPI, GOINFRA ou PRÓPRIA.</p>
                 ) : (
                   <>
                     <p>
@@ -768,18 +774,20 @@ function Orcamento({ orcamento, obra, aoVoltar }) {
                 </select>
 
                 <div className="busca-referencia">
-                  <p><b>Buscar no SINAPI e na GOINFRA</b> ({regime === 'desonerado' ? 'desonerado' : 'não desonerado'})</p>
+                  <p><b>Buscar no SINAPI, na GOINFRA e nas minhas composições</b> ({regime === 'desonerado' ? 'desonerado' : 'não desonerado'})</p>
                   <input value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)}
                          placeholder="Código (ex.: 94990) ou palavras (ex.: calçada concreto)" style={{ width: '100%' }} />
                   {buscando && <small>Buscando...</small>}
                   {!buscando && termoBusca.trim().length >= 3 && listaBusca.length === 0 && (
-                    <small>Nenhuma composição encontrada</small>
+                    <small>Nada encontrado. Você pode criar o serviço em "Minhas composições", no topo da tela.</small>
                   )}
                   {gruposBusca.length > 0 && (
                     <ul className="resultados-busca">
                       {gruposBusca.map((g) => (
                         <Fragment key={g.fonte}>
-                          <li className="titulo-fonte">{g.fonte} {g.composicoes[0].data_base}</li>
+                          <li className="titulo-fonte">
+                            {g.fonte === 'PRÓPRIA' ? 'PRÓPRIA — minhas composições' : `${g.fonte} ${g.composicoes[0].data_base}`}
+                          </li>
                           {g.composicoes.map((c) => (
                             <li key={c.codigo} onClick={() => escolherComposicao(c)}>
                               <b>{c.codigo}</b> — {c.descricao} ({c.unidade}) —{' '}

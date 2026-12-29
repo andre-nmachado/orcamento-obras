@@ -1508,3 +1508,181 @@ revoke execute on function public.atualizar_precos_cpu(bigint) from public, anon
 grant  execute on function public.atualizar_precos_cpu(bigint) to authenticated;
 
 commit;
+
+
+
+-- ===== T45, spec v1.5 =====
+-- ============================================================
+-- T45 (spec v1.5; RN-40 e RN-41): composições próprias dentro do orçamento
+-- Rodar no SQL Editor do Supabase ANTES de publicar o site novo.
+-- Só cria/atualiza funções; não altera nenhum dado. O site atual continua funcionando.
+-- ============================================================
+begin;
+
+-- 1) Busca da janela de serviço (RN-26 e RN-40): SINAPI, GOINFRA e as CPUs do próprio usuário (PRÓPRIA).
+--    Até 30 de cada. A CPU também é achada pelo começo do código. Insumos não aparecem aqui.
+create or replace function public.buscar_servico(p_termo text)
+returns table (
+  fonte text, codigo text, descricao text, unidade text,
+  preco_nao_desonerado numeric, preco_desonerado numeric, data_base text
+)
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  with tudo as (
+    select 1 as ordem, c.fonte, c.codigo, c.descricao, c.unidade,
+           c.preco_nao_desonerado, c.preco_desonerado, c.data_base
+    from public.composicoes_referencia c where c.fonte = 'SINAPI'
+    union all
+    select 2, c.fonte, c.codigo, c.descricao, c.unidade,
+           c.preco_nao_desonerado, c.preco_desonerado, c.data_base
+    from public.composicoes_referencia c where c.fonte = 'GOINFRA'
+    union all
+    select 3, 'PRÓPRIA', p.codigo, p.descricao, p.unidade,
+           p.custo_nao_desonerado, p.custo_desonerado, p.data_base
+    from public.composicoes_proprias_calculadas p
+  ),
+  achados as (
+    select t.*, row_number() over (partition by t.ordem order by length(t.codigo), t.codigo) as posicao
+    from tudo t
+    where btrim(p_termo) <> ''
+      and (
+        ((t.ordem = 3 or btrim(p_termo) ~ '^[0-9]+$')
+          and left(upper(t.codigo), length(btrim(p_termo))) = upper(btrim(p_termo)))
+        or (btrim(p_termo) !~ '^[0-9]+$' and not exists (
+          select 1
+          from regexp_split_to_table(lower(unaccent(btrim(p_termo))), '\s+') as palavra
+          where palavra <> ''
+            and lower(unaccent(t.descricao)) not like '%' || palavra || '%'
+        ))
+      )
+  )
+  select a.fonte, a.codigo, a.descricao, a.unidade, a.preco_nao_desonerado, a.preco_desonerado, a.data_base
+  from achados a
+  where a.posicao <= 30
+  order by a.ordem, a.posicao;
+$$;
+revoke execute on function public.buscar_servico(text) from public, anon;
+grant  execute on function public.buscar_servico(text) to authenticated;
+
+-- 2) Comparativo de regimes (RN-29 e RN-41): itens PRÓPRIA usam o custo atual da CPU em cada regime.
+--    data_base traz as fontes comparadas, ex.: "SINAPI 11/2026 · GOINFRA 08/2026 · PRÓPRIA".
+create or replace function public.comparar_regimes(
+  p_orcamento_id bigint, p_bdi_nao_desonerado numeric, p_bdi_desonerado numeric)
+returns table (
+  total_nao_desonerado numeric, total_desonerado numeric, diferenca numeric,
+  data_base text, itens_comparados integer, itens_nao_comparados text[]
+)
+language plpgsql
+stable
+security invoker
+set search_path = public
+as $$
+begin
+  if p_bdi_nao_desonerado is null or p_bdi_desonerado is null then
+    raise exception 'Informe o BDI dos dois regimes';
+  end if;
+  if p_bdi_nao_desonerado < 0 or p_bdi_desonerado < 0 then
+    raise exception 'O BDI não pode ser negativo';
+  end if;
+  if p_bdi_nao_desonerado <> round(p_bdi_nao_desonerado, 2) or p_bdi_desonerado <> round(p_bdi_desonerado, 2) then
+    raise exception 'O BDI deve ter no máximo 2 casas decimais';
+  end if;
+  if not exists (select 1 from public.orcamentos where id = p_orcamento_id) then
+    raise exception 'Orçamento não encontrado';
+  end if;
+
+  -- diferenca = desonerado − não desonerado (negativo: o desonerado sai mais barato)
+  return query
+  with precos as (
+    select
+      ic.numero_etapa, ic.numero_item, ic.numero, ic.quantidade,
+      r.fonte as fonte_base, case when r.fonte <> 'PRÓPRIA' then r.data_base end as data_da_base,
+      (r.codigo is not null) as achou,
+      coalesce(r.preco_nao_desonerado, ic.preco_unitario) as preco_nd,
+      coalesce(r.preco_desonerado,     ic.preco_unitario) as preco_d
+    from public.itens_calculados ic
+    left join (
+      select c.fonte, c.codigo, c.preco_nao_desonerado, c.preco_desonerado, c.data_base
+      from public.composicoes_referencia c
+      union all
+      select 'PRÓPRIA', upper(btrim(p.codigo)), p.custo_nao_desonerado, p.custo_desonerado, p.data_base
+      from public.composicoes_proprias_calculadas p
+    ) r
+      on r.fonte = case upper(btrim(ic.fonte)) when 'PROPRIA' then 'PRÓPRIA' else upper(btrim(ic.fonte)) end
+     and r.codigo = case when r.fonte = 'PRÓPRIA' then upper(btrim(ic.codigo)) else btrim(ic.codigo) end
+     and r.preco_nao_desonerado is not null
+     and r.preco_desonerado is not null
+    where ic.orcamento_id = p_orcamento_id
+  ),
+  totais as (
+    select
+      coalesce(sum(round(p.quantidade * round(p.preco_nd * (1 + p_bdi_nao_desonerado / 100), 2), 2)), 0) as t_nd,
+      coalesce(sum(round(p.quantidade * round(p.preco_d  * (1 + p_bdi_desonerado     / 100), 2), 2)), 0) as t_d,
+      (count(*) filter (where p.achou))::integer as comparados,
+      coalesce(array_agg(p.numero order by p.numero_etapa, p.numero_item) filter (where not p.achou), '{}') as fora
+    from precos p
+  ),
+  bases as (
+    select string_agg(concat_ws(' ', b.fonte_base, b.data_da_base), ' · '
+                      order by case b.fonte_base when 'SINAPI' then 1 when 'GOINFRA' then 2 else 3 end) as texto
+    from (select distinct p.fonte_base, p.data_da_base from precos p where p.achou) b
+  )
+  select t.t_nd, t.t_d, t.t_d - t.t_nd, bases.texto, t.comparados, t.fora
+  from totais t cross join bases;
+end;
+$$;
+revoke execute on function public.comparar_regimes(bigint, numeric, numeric) from public, anon;
+grant  execute on function public.comparar_regimes(bigint, numeric, numeric) to authenticated;
+
+-- 3) Prévia da atualização (RN-30 e RN-41): itens SINAPI, GOINFRA e PRÓPRIA, cada um pela própria fonte.
+--    Não grava nada. A função atualizar_precos usa esta prévia, então passa a valer para as três.
+create or replace function public.previa_atualizacao(p_orcamento_id bigint)
+returns table (
+  item_id bigint, numero text, fonte text, codigo text, descricao text,
+  preco_atual numeric, data_base_atual text,
+  preco_novo numeric, data_base_nova text, situacao text
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  with base as (
+    select
+      ic.id, ic.numero, upper(btrim(ic.fonte)) as fonte, ic.codigo, ic.descricao,
+      ic.preco_unitario, ic.data_base, ic.numero_etapa, ic.numero_item,
+      r.codigo as codigo_base, r.data_base as data_base_nova,
+      case o.regime when 'desonerado' then r.preco_desonerado else r.preco_nao_desonerado end as preco_novo
+    from public.itens_calculados ic
+    join public.orcamentos o on o.id = ic.orcamento_id
+    left join (
+      select c.fonte, c.codigo, c.preco_nao_desonerado, c.preco_desonerado, c.data_base
+      from public.composicoes_referencia c
+      union all
+      select 'PRÓPRIA', upper(btrim(p.codigo)), p.custo_nao_desonerado, p.custo_desonerado, p.data_base
+      from public.composicoes_proprias_calculadas p
+    ) r
+      on r.fonte = case upper(btrim(ic.fonte)) when 'PROPRIA' then 'PRÓPRIA' else upper(btrim(ic.fonte)) end
+     and r.codigo = case when r.fonte = 'PRÓPRIA' then upper(btrim(ic.codigo)) else btrim(ic.codigo) end
+    where ic.orcamento_id = p_orcamento_id
+      and upper(btrim(ic.fonte)) in ('SINAPI', 'GOINFRA', 'PRÓPRIA', 'PROPRIA')
+  )
+  select
+    b.id, b.numero, b.fonte, b.codigo, b.descricao, b.preco_unitario, b.data_base,
+    b.preco_novo, b.data_base_nova,
+    case
+      when b.codigo_base is null then 'Código não encontrado na base'
+      when b.preco_novo is null then 'Sem preço na base'
+      when b.preco_novo = b.preco_unitario and b.data_base_nova = b.data_base then 'Já atualizado'
+      else 'Será atualizado'
+    end
+  from base b
+  order by b.numero_etapa, b.numero_item;
+$$;
+revoke execute on function public.previa_atualizacao(bigint) from public, anon;
+grant  execute on function public.previa_atualizacao(bigint) to authenticated;
+
+commit;
