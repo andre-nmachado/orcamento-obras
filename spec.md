@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 1.4 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 1.5 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -49,8 +49,9 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 ## 4. Fora do escopo (versão 2 ou posterior)
 
 - Importação da ORSE, da GOINFRA rodoviária e de outras tabelas (lançamento manual; o SINAPI e a GOINFRA Obras Civis já são importados, RN-27 e RN-35)
-- Cadastro próprio de serviços para reutilização
-- Composições de custo (serviço com insumos e coeficientes)
+- Relatório das composições próprias em Excel e PDF, para anexar ao orçamento
+- Mapa de cotação com três fornecedores e média (na v1.5, a cotação entra com o preço já calculado)
+- Usar uma composição própria dentro de outra
 - BDI diferenciado (ex.: um BDI para serviços e outro para equipamentos/materiais)
 - Cadastro público de usuários (no MVP, o administrador cria as contas)
 - Perfis de usuário (ex.: usuário master), permissões e compartilhamento de obras
@@ -164,7 +165,7 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento) e, no cabeç
 - **RN-24** — *(atualizada na v1.4)* O sistema guarda uma **base de referência** com duas fontes: **SINAPI** (Goiás) e **GOINFRA** (Obras Civis). De cada fonte fica só o **mês mais recente**: código, descrição, unidade, grupo (quando houver), preço **não desonerado**, preço **desonerado** e data-base. O mesmo código pode existir nas duas fontes sem se misturar. O código é guardado como texto, com os zeros à esquerda (ex.: 020100). Os usuários só **consultam** a base. Importar uma fonte troca só aquela fonte, de uma vez; a outra e os itens já lançados **não mudam**.
 - **RN-25** — *(v1.0)* Cada orçamento tem um **regime**: não desonerado ou desonerado. Orçamentos novos e os já existentes começam como **não desonerado**. O usuário troca o regime no cabeçalho do orçamento. Trocar o regime **não reprecifica** os itens já lançados. Duplicar um orçamento copia também o regime.
 - **RN-26** — *(atualizada na v1.4)* Na janela de serviço, o usuário **busca na base** por código (início do código, a partir de 3 dígitos) ou por palavras da descrição (todas, em qualquer ordem, sem diferenciar acento nem maiúsculas). Os resultados vêm **separados por fonte**, primeiro SINAPI e depois GOINFRA, com até **30 de cada**, a data-base e o preço do regime do orçamento. Ao escolher um, o sistema preenche fonte, código, data-base, descrição, unidade e preço unitário; o usuário informa a quantidade e pode alterar qualquer campo antes de salvar.
-- **RN-27** — *(v1.1, substitui a versão 1.0)* A importação do SINAPI é **semiautomática**: o site da Caixa não aceita downloads feitos por robôs, então o administrador baixa o arquivo `SINAPI-AAAA-MM-formato-xlsx.zip` e o coloca na pasta `dados` do repositório. Ao receber o arquivo, o sistema extrai Goiás, confere e importa sozinho. A importação é **recusada** (sem alterar a base) se o arquivo tiver menos de 5.000 composições, mais de 5% sem preço em Goiás, mês diferente do nome do arquivo, mês anterior ao da base atual ou formato desconhecido. Uma falha gera aviso por e-mail ao administrador.
+- **RN-27** — *(v1.1, substitui a versão 1.0)* A importação do SINAPI é **semiautomática**: o site da Caixa não aceita downloads feitos por robôs, então o administrador baixa o arquivo `SINAPI-AAAA-MM-formato-xlsx.zip` e o coloca na pasta `dados` do repositório. Ao receber o arquivo, o sistema extrai Goiás, confere e importa sozinho. A importação é **recusada** (sem alterar a base) se o arquivo tiver menos de 5.000 composições, mais de 30% sem preço em Goiás, contando os zeros *(era 5% até a v1.4, ver RN-43)*, mês diferente do nome do arquivo, mês anterior ao da base atual ou formato desconhecido. Uma falha gera aviso por e-mail ao administrador.
 - **RN-28** — *(v1.1)* O botão **"Curva ABC"** mostra os serviços do orçamento do maior para o menor **total c/ BDI**, com o percentual de cada um e o percentual acumulado. Itens com a **mesma fonte e o mesmo código** (mesmo em etapas diferentes) são somados numa linha só; itens sem código ficam sozinhos. A classe vem do acumulado **antes** da linha: menos de 80% → **A**; menos de 95% → **B**; o restante → **C** (assim a classe A sempre cobre pelo menos 80% do valor). Empate de total: ordem alfabética da descrição. Os percentuais aparecem com 2 casas. Nada é gravado.
 - **RN-29** — *(v1.1, atualizada na v1.4)* O botão **"Comparar regimes"** calcula o total do orçamento nos dois regimes, com um **BDI para cada regime** informado na hora (os dois começam com o BDI do orçamento; mesmas regras de validação da RN-20). Itens com fonte SINAPI **ou GOINFRA** cujo código está na base usam o preço **atual** da própria fonte em cada regime; os demais itens usam o próprio preço nos dois. As contas são as da RN-20 (ARRED de 2 casas no preço c/ BDI e no total do item). O resultado mostra a data-base de cada fonte, os dois totais, qual regime é mais vantajoso e a diferença, quantos itens foram comparados pela base e os números dos que ficaram com o mesmo preço. Nada é gravado: o BDI, o regime e os itens do orçamento não mudam.
 - **RN-30** — *(v1.1, atualizada na v1.4)* O botão **"Atualizar preços"** mostra antes uma **prévia** dos itens com fonte SINAPI **ou GOINFRA**, cada um pela própria fonte: fonte, preço e data-base atuais, preço e data-base novos (pelo regime do orçamento) e a situação — "Será atualizado", "Já atualizado", "Código não encontrado na base" ou "Sem preço na base". Só depois de o usuário confirmar, os itens "Será atualizado" recebem o preço e a data-base da base atual; os demais não mudam. A tela recomenda duplicar o orçamento antes (RN-22). Só é possível atualizar orçamentos do próprio usuário (RN-10). Itens de outras fontes (ORSE, Cotação) não aparecem na prévia e não mudam.
@@ -183,6 +184,15 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento) e, no cabeç
   - o formato for desconhecido.
 
   Uma falha gera aviso por e-mail ao administrador.
+
+- **RN-36** — *(v1.5)* **Base de insumos.** O sistema guarda os insumos do **SINAPI** (Goiás) e da **GOINFRA**, só do mês mais recente: código, descrição, unidade, classificação, preço não desonerado, preço desonerado e data-base. Se um insumo do SINAPI não tem preço em Goiás, o sistema usa o preço de **São Paulo** e o identifica como **SINAPI-SP**. A importação usa os mesmos arquivos e o mesmo push das composições e troca tudo de uma vez: se uma parte falhar, nada muda.
+- **RN-37** — *(v1.5)* **Composição própria.** Cada usuário tem as suas CPUs, que valem para todas as suas obras. Campos obrigatórios: código (único por usuário, ex.: CPUI003), descrição e unidade. A CPU tem quatro grupos: **Equipamentos, Mão de obra, Materiais e Serviços**.
+- **RN-38** — *(v1.5)* **Itens da CPU.** O usuário busca insumos e composições das bases ou digita um item de outra fonte (ORSE, SICRO, cotação). Cada item guarda fonte, código (opcional), descrição, unidade, coeficiente, data-base e os **dois preços**: não desonerado e desonerado. No item digitado, o segundo preço começa igual ao primeiro. Coeficiente e preços são maiores que zero; o coeficiente aceita várias casas decimais, e o preço, no máximo 2. Qualquer grupo aceita insumo ou composição: em **Mão de obra**, o padrão é a **composição "com encargos complementares"** (ex.: SINAPI 88309) e, em **Equipamentos**, a composição de CHP ou CHI. Na busca desses dois grupos, as composições aparecem primeiro, e os insumos vêm depois, identificados como "insumo".
+- **RN-39** — *(v1.5)* **Cálculo da CPU.** Total do item = **TRUNCAR(coeficiente × preço; 2)**. Custo da CPU = soma dos totais de **todos** os itens, um valor para cada regime. Os valores são calculados pelo banco e nunca gravados. O BDI não entra na CPU, só no orçamento. O orçamento continua usando ARRED (RN-20).
+- **RN-40** — *(v1.5)* **CPU no orçamento.** Na janela de serviço, as CPUs aparecem num terceiro grupo da busca, **PRÓPRIA**. Ao escolher uma, o sistema preenche fonte PRÓPRIA, código, descrição, unidade, o custo do regime do orçamento e a data-base **mais recente** entre os itens da CPU. **Insumos não aparecem na busca do orçamento**: só entram por meio de uma CPU.
+- **RN-41** — *(v1.5)* **Mudanças na CPU.** Editar uma CPU **não muda** os orçamentos que já a usam. O botão "Atualizar preços" passa a incluir os itens PRÓPRIA, com a mesma prévia. Na própria CPU, um botão atualiza os preços dos itens SINAPI, SINAPI-SP e GOINFRA pela base atual, também com prévia. Uma CPU pode ser excluída mesmo se já foi usada, porque o orçamento guarda o próprio preço.
+- **RN-42** — *(v1.5)* **Copiar da base.** O usuário pode criar uma CPU a partir de uma composição do SINAPI ou da GOINFRA, com todos os itens e coeficientes, e alterar o que quiser. A cópia recebe código e nome próprios. Se algum item não tiver preço, ele vem marcado, e a CPU só pode ser usada no orçamento depois de o preço ser preenchido.
+- **RN-43** — *(v1.5)* **Composição com custo zero.** Composições que o SINAPI publica com custo **0,00** são tratadas como **"sem preço"** na busca, no comparativo e na atualização de preços. São 2.208 das 10.757 no SINAPI 11/2026. Por isso, o limite da RN-27 (recusar arquivo com mais de 5% sem preço) passa para **30%**, contando os zeros.
 
 ---
 
@@ -694,6 +704,64 @@ quando o André compara com BDI 25 (não desonerado) e 28 (desonerado),
 então aparecem: SINAPI 11/2026 e GOINFRA 08/2026; não desonerado R$ 8.774,02; desonerado R$ 8.831,59; mais vantajoso **não desonerado**, diferença de R$ 57,57; 3 itens comparados pela base; com o mesmo preço nos dois: 1.4 e 1.5.
 
 > Os CA-17.7 a CA-17.9 usam o SINAPI 11/2026. Se o 12/2026 for importado antes do teste, os valores do 94990 precisam ser recalculados.
+
+### 18. Composições próprias (v1.5)
+
+**CA-18.1 — CPUI003, com os preços da planilha do CMEI Santa Fé (01/2026)**
+Dado uma CPU em M2 com estes itens digitados:
+
+| Grupo | Fonte | Código | Descrição | Unid. | Coef. | Preço | Total |
+|---|---|---|---|---|---|---|---|
+| Mão de obra | SINAPI | 88309 | Pedreiro | H | 0,0404 | 32,10 | 1,29 |
+| Mão de obra | SINAPI | 88316 | Servente | H | 0,477119003 | 23,20 | 11,06 |
+| Materiais | SINAPI | 345 | Arame galvanizado 18 BWG | KG | 0,03429 | 27,08 | 0,92 |
+| Materiais | SINAPI | 4021 | Geotêxtil | M2 | 2,7 | 7,30 | 19,71 |
+| Materiais | SINAPI | 4718 | Pedra britada n. 2 | M3 | 0,3 | 146,13 | 43,83 |
+| Materiais | SINAPI-SP | 38051 | Tubo dreno PEAD | M | 1,05 | 6,87 | 7,21 |
+
+então o subtotal de mão de obra é 12,35, o de materiais é 71,67 e o custo é **R$ 84,02**, igual ao da planilha.
+
+**CA-18.2 — a mesma CPU com a base 11/2026**
+Dado a CPU do CA-18.1 montada pela busca, com os mesmos coeficientes,
+então o custo é **R$ 90,31** (não desonerado) e **R$ 89,71** (desonerado), e o item 38051 aparece como SINAPI-SP, com preço de R$ 6,67.
+
+**CA-18.2B — mão de obra como composição**
+Dado a CPU aberta no grupo Mão de obra,
+quando o André busca "pedreiro",
+então a composição 88309 "PEDREIRO COM ENCARGOS COMPLEMENTARES" aparece antes dos insumos, e os insumos vêm com a marca "insumo".
+
+**CA-18.3 — nenhuma linha fica fora da soma**
+Dado a CPUI004 da planilha digitada com os mesmos 19 itens,
+então o custo é **R$ 570,71**, e não os R$ 562,16 da planilha, que deixa duas linhas fora dos subtotais.
+
+**CA-18.4 — usar no orçamento**
+Dado um orçamento não desonerado, com BDI de 23,54%,
+quando o André busca a CPU do CA-18.1, escolhe e informa a quantidade 214,45,
+então o item aparece com fonte PRÓPRIA, preço 84,02, preço c/ BDI 103,80 e total de R$ 22.259,91.
+
+**CA-18.5 — insumo não entra direto no orçamento**
+Dado a janela de serviço do orçamento,
+quando o André busca "38051",
+então o insumo não aparece.
+
+**CA-18.6 — editar a CPU não muda o orçamento**
+Dado o item do CA-18.4,
+quando o André altera um coeficiente da CPU,
+então o total do orçamento continua igual até ele usar "Atualizar preços" e confirmar.
+
+**CA-18.7 — copiar da GOINFRA**
+Quando o André cria uma CPU a partir da GOINFRA 020100,
+então ela vem com Pedreiro (0,0225) e Servente (0,225), e custa R$ 5,54 (não desonerado) e R$ 5,24 (desonerado).
+
+**CA-18.8 — dados de outro usuário**
+Dado que a Maria tem uma CPU,
+quando o André busca ou tenta abrir essa CPU,
+então ela não aparece, e o banco recusa qualquer alteração.
+
+**CA-18.9 — composição com custo zero**
+Dado a composição SINAPI 100463, publicada com custo 0,00,
+quando o André a busca,
+então ela aparece como "sem preço", e a atualização de preços não falha por causa dela.
 
 ---
 

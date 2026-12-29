@@ -18,6 +18,7 @@ import requests
 UF = 'GO'
 PASTA = 'dados'
 MINIMO_COMPOSICOES = 5000
+MAXIMO_SEM_PRECO = 0.30  # o SINAPI publica cerca de 20% das composições com custo 0,00
 
 SUPABASE_URL = os.environ['SUPABASE_URL'].rstrip('/')
 CHAVE = os.environ['SUPABASE_SERVICE_ROLE_KEY']
@@ -79,7 +80,9 @@ def ler_aba(livro, aba):
 
 
 def numero(v):
-    return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return None
+    return round(float(v), 2) or None  # custo 0,00 quer dizer "sem preço" (RN-43)
 
 
 def extrair(conteudo_zip):
@@ -115,8 +118,9 @@ def conferir(linhas):
     if len(linhas) < MINIMO_COMPOSICOES:
         falhar(f'só {len(linhas)} composições (esperado mais de {MINIMO_COMPOSICOES})')
     sem_preco = sum(1 for l in linhas if l['preco_nao_desonerado'] is None or l['preco_desonerado'] is None)
-    if sem_preco > len(linhas) * 0.05:
-        falhar(f'{sem_preco} composições sem preço em {UF} (mais de 5%)')
+    if sem_preco > len(linhas) * MAXIMO_SEM_PRECO:
+        falhar(f'{sem_preco} composições sem preço em {UF} (mais de {MAXIMO_SEM_PRECO:.0%})')
+    print(f'Sem preço em {UF}: {sem_preco} de {len(linhas)} composições')
     if any(not l['descricao'] or not l['unidade'] for l in linhas):
         falhar('há composições sem descrição ou unidade')
 

@@ -187,3 +187,19 @@
 - [x] **T39 — Importar a GOINFRA** (RN-35). Novo script e novo workflow. Pronto quando: CA-17.2 e CA-17.3 passam.
 
 - [x] **T40 — Busca, atualização e comparativo com duas fontes** (RN-26, RN-29, RN-30). Apagar a cópia de segurança `sinapi_composicoes_antiga`, a view `sinapi_composicoes` e as funções antigas. Pronto quando: CA-17.4 a CA-17.9 passam, e CA-12.x e CA-13.x continuam passando.
+
+---
+
+## Fase 13 — Composições próprias (v1.5)
+
+- [ ] **T41 — Corrigir composições com custo zero** (RN-43). Pronto quando: CA-18.9 passa.
+
+- [ ] **T42 — Base de insumos** (RN-36). Pronto quando: a importação traz 5.038 insumos do SINAPI e 1.820 da GOINFRA, e as composições não mudam.
+
+- [ ] **T43 — CPU no banco** (RN-37 a RN-39). Pronto quando: CA-18.1, CA-18.3 e CA-18.8 passam no banco.
+
+- [ ] **T44 — Tela "Minhas composições"** (RN-37, RN-38 e botão de atualizar da RN-41). Pronto quando: CA-18.1 a CA-18.3 e CA-18.2B passam na tela.
+
+- [ ] **T45 — CPU no orçamento** (RN-40, RN-41). Pronto quando: CA-18.4 a CA-18.6 passam.
+
+- [ ] **T46 — Copiar da base** (RN-42). Importa também os coeficientes das composições. Pronto quando: CA-18.7 passa.

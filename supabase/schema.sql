@@ -1033,3 +1033,66 @@ drop function if exists public.buscar_sinapi(text);
 drop view     if exists public.sinapi_composicoes;
 drop table    if exists public.sinapi_composicoes_antiga;
 commit;
+
+
+-- ===== T41, spec v1.5 =====
+-- ============================================================
+-- T41 (spec v1.5, RN-43): composição publicada com custo 0,00 passa a ser "sem preço"
+-- Rodar no SQL Editor do Supabase. É tudo ou nada: se algo falhar, o banco volta a como estava.
+-- Não altera orçamentos: só a base de referência.
+-- ============================================================
+begin;
+
+-- 1) Corrige a base atual: 0,00 vira "sem preço" (vazio).
+update public.composicoes_referencia
+   set preco_nao_desonerado = nullif(preco_nao_desonerado, 0),
+       preco_desonerado     = nullif(preco_desonerado, 0)
+ where preco_nao_desonerado = 0 or preco_desonerado = 0;
+
+-- 2) O banco passa a recusar preço zero ou negativo na base.
+alter table public.composicoes_referencia
+  add constraint referencia_precos_positivos
+  check (preco_nao_desonerado > 0 and preco_desonerado > 0);
+
+-- 3) A importação mensal do SINAPI também converte 0,00 em "sem preço".
+create or replace function public.sinapi_importar(p_dados jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd   integer;
+  v_meses integer;
+begin
+  v_qtd := jsonb_array_length(p_dados);
+  if v_qtd < 5000 then
+    raise exception 'Importação recusada: só % composições (esperado mais de 5.000)', v_qtd;
+  end if;
+
+  select count(distinct x->>'data_base') into v_meses from jsonb_array_elements(p_dados) x;
+  if v_meses <> 1 then
+    raise exception 'Importação recusada: o arquivo mistura % datas-base', v_meses;
+  end if;
+
+  delete from public.composicoes_referencia where fonte = 'SINAPI';
+  insert into public.composicoes_referencia
+    (fonte, codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'SINAPI', codigo, descricao, unidade, grupo,
+         nullif(preco_nao_desonerado, 0), nullif(preco_desonerado, 0), data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text, grupo text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.sinapi_importar(jsonb) from public, anon, authenticated;
+grant  execute on function public.sinapi_importar(jsonb) to service_role;
+
+commit;
+
+-- Conferência (CA-18.9): GOINFRA | 1955 | 0 e SINAPI | 10757 | 2208
+select fonte, count(*) as composicoes,
+       count(*) filter (where preco_nao_desonerado is null or preco_desonerado is null) as sem_preco
+from public.composicoes_referencia group by fonte order by fonte;
