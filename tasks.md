@@ -186,4 +186,4 @@
 
 - [x] **T39 — Importar a GOINFRA** (RN-35). Novo script e novo workflow. Pronto quando: CA-17.2 e CA-17.3 passam.
 
-- [ ] **T40 — Busca, atualização e comparativo com duas fontes** (RN-26, RN-29, RN-30). Apagar a cópia de segurança `sinapi_composicoes_antiga`, a view `sinapi_composicoes` e as funções antigas. Pronto quando: CA-17.4 a CA-17.9 passam, e CA-12.x e CA-13.x continuam passando.
+- [x] **T40 — Busca, atualização e comparativo com duas fontes** (RN-26, RN-29, RN-30). Apagar a cópia de segurança `sinapi_composicoes_antiga`, a view `sinapi_composicoes` e as funções antigas. Pronto quando: CA-17.4 a CA-17.9 passam, e CA-12.x e CA-13.x continuam passando.
