@@ -92,6 +92,27 @@ Todas as tabelas têm `id` (chave primária, gerada automaticamente) e `criado_e
 | preco_nao_desonerado, preco_desonerado | numeric(14,2) | obrigatórios, maiores que zero |
 | data_base | text | obrigatório, formato MM/AAAA |
 
+**composicoes_proprias** *(v1.5, RN-37)* — uma linha por CPU, de cada usuário
+| Coluna | Tipo | Regra |
+|---|---|---|
+| usuario_id | uuid | dono; preenchido automaticamente com o usuário logado |
+| codigo | text | obrigatório; único por usuário, sem diferenciar maiúsculas |
+| descricao, unidade | text | obrigatórios |
+
+**composicoes_proprias_itens** *(v1.5, RN-38)* — itens da CPU
+| Coluna | Tipo | Regra |
+|---|---|---|
+| composicao_id | referência a composicoes_proprias | obrigatório; excluir a CPU exclui os itens |
+| grupo | text | `EQUIPAMENTO`, `MAO DE OBRA`, `MATERIAL` ou `SERVICO` |
+| origem | text | `INSUMO`, `COMPOSICAO` (das bases) ou `DIGITADO` |
+| fonte, descricao, unidade | text | obrigatórios |
+| codigo | text | obrigatório se o item vem das bases |
+| coeficiente | numeric | maior que zero |
+| preco_nao_desonerado, preco_desonerado | numeric | maiores que zero, até 2 casas; vazio = sem preço |
+| data_base | text | obrigatório, formato MM/AAAA |
+
+Os totais, subtotais por grupo e o custo da CPU saem das views `composicoes_proprias_itens_calculados`, `composicoes_proprias_grupos` e `composicoes_proprias_calculadas` (RN-39).
+
 **Tipos numéricos:** quantidade e preço usam `numeric` (decimal exato), **nunca** `float`/`real`. Isso evita erros de arredondamento do computador.
 
 **Sem colunas de total ou de número**: são calculados nas views (RN-06, RN-07).

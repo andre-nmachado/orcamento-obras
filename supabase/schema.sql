@@ -1232,3 +1232,98 @@ revoke execute on function public.goinfra_importar(jsonb, jsonb) from public, an
 grant  execute on function public.goinfra_importar(jsonb, jsonb) to service_role;
 
 commit;
+
+
+
+-- ===== T43, spec v1.5 =====
+-- ============================================================
+-- T43 (spec v1.5; RN-37, RN-38 e RN-39): composições próprias (CPU) no banco
+-- Rodar UMA vez no SQL Editor do Supabase. É tudo ou nada: se algo falhar, o banco volta a como estava.
+-- Só cria coisas novas; não altera orçamentos nem as bases de preço.
+-- ============================================================
+begin;
+
+-- 1) A composição: código, descrição e unidade. Cada usuário tem as suas (RN-37).
+create table public.composicoes_proprias (
+  id          bigint generated always as identity primary key,
+  usuario_id  uuid not null default auth.uid() references auth.users(id),
+  codigo      text not null check (btrim(codigo) <> ''),
+  descricao   text not null check (btrim(descricao) <> ''),
+  unidade     text not null check (btrim(unidade) <> ''),
+  criado_em   timestamptz not null default now()
+);
+-- Código único por usuário, sem diferenciar maiúsculas ("cpui003" = "CPUI003")
+create unique index composicoes_proprias_codigo_unico
+  on public.composicoes_proprias (usuario_id, upper(btrim(codigo)));
+
+-- 2) Os itens da composição (RN-38). Excluir a composição exclui os itens dela.
+--    origem: de onde veio o item. INSUMO e COMPOSICAO vêm das bases; DIGITADO é ORSE, SICRO, cotação...
+--    Preço vazio = item copiado que ainda não tem preço (RN-42).
+create table public.composicoes_proprias_itens (
+  id                   bigint generated always as identity primary key,
+  composicao_id        bigint not null references public.composicoes_proprias(id) on delete cascade,
+  grupo                text not null check (grupo in ('EQUIPAMENTO', 'MAO DE OBRA', 'MATERIAL', 'SERVICO')),
+  origem               text not null check (origem in ('INSUMO', 'COMPOSICAO', 'DIGITADO')),
+  fonte                text not null check (btrim(fonte) <> ''),
+  codigo               text,
+  descricao            text not null check (btrim(descricao) <> ''),
+  unidade              text not null check (btrim(unidade) <> ''),
+  coeficiente          numeric not null check (coeficiente > 0),
+  preco_nao_desonerado numeric check (preco_nao_desonerado > 0 and preco_nao_desonerado = round(preco_nao_desonerado, 2)),
+  preco_desonerado     numeric check (preco_desonerado > 0 and preco_desonerado = round(preco_desonerado, 2)),
+  data_base            text not null check (data_base ~ '^(0[1-9]|1[0-2])/[0-9]{4}$'),
+  criado_em            timestamptz not null default now(),
+  constraint item_da_base_tem_codigo check (origem = 'DIGITADO' or nullif(btrim(codigo), '') is not null)
+);
+create index composicoes_proprias_itens_composicao on public.composicoes_proprias_itens (composicao_id);
+
+-- 3) Segurança: cada usuário só vê e altera as próprias composições (RN-10).
+alter table public.composicoes_proprias       enable row level security;
+alter table public.composicoes_proprias_itens enable row level security;
+create policy "cpu_tudo" on public.composicoes_proprias for all to authenticated
+  using (usuario_id = (select auth.uid()))
+  with check (usuario_id = (select auth.uid()));
+create policy "cpu_itens_tudo" on public.composicoes_proprias_itens for all to authenticated
+  using (exists (select 1 from public.composicoes_proprias c
+                 where c.id = composicoes_proprias_itens.composicao_id and c.usuario_id = (select auth.uid())))
+  with check (exists (select 1 from public.composicoes_proprias c
+                      where c.id = composicoes_proprias_itens.composicao_id and c.usuario_id = (select auth.uid())));
+revoke all on public.composicoes_proprias, public.composicoes_proprias_itens from anon, authenticated;
+grant select, insert, update, delete on public.composicoes_proprias, public.composicoes_proprias_itens to authenticated;
+
+-- 4) Cálculos (RN-39). Nada é gravado: tudo sai destas views.
+-- Total do item = TRUNCAR(coeficiente × preço; 2), em cada regime
+create view public.composicoes_proprias_itens_calculados with (security_invoker = true) as
+select i.*,
+       trunc(i.coeficiente * i.preco_nao_desonerado, 2) as total_nao_desonerado,
+       trunc(i.coeficiente * i.preco_desonerado, 2)     as total_desonerado
+from public.composicoes_proprias_itens i;
+
+-- Subtotal de cada grupo
+create view public.composicoes_proprias_grupos with (security_invoker = true) as
+select composicao_id, grupo,
+       sum(total_nao_desonerado) as subtotal_nao_desonerado,
+       sum(total_desonerado)     as subtotal_desonerado
+from public.composicoes_proprias_itens_calculados
+group by composicao_id, grupo;
+
+-- Custo da composição: soma de TODOS os itens. Fica vazio se não há itens ou se algum está sem preço.
+-- data_base = a mais recente entre os itens (RN-40)
+create view public.composicoes_proprias_calculadas with (security_invoker = true) as
+select c.id, c.codigo, c.descricao, c.unidade, c.criado_em,
+       count(i.id)::integer as qtd_itens,
+       (count(i.id) filter (where i.total_nao_desonerado is null or i.total_desonerado is null))::integer as itens_sem_preco,
+       case when bool_and(i.total_nao_desonerado is not null) then sum(i.total_nao_desonerado) end as custo_nao_desonerado,
+       case when bool_and(i.total_desonerado is not null)     then sum(i.total_desonerado)     end as custo_desonerado,
+       (array_agg(i.data_base order by right(i.data_base, 4) desc, left(i.data_base, 2) desc)
+          filter (where i.id is not null))[1] as data_base
+from public.composicoes_proprias c
+left join public.composicoes_proprias_itens_calculados i on i.composicao_id = c.id
+group by c.id;
+
+revoke all on public.composicoes_proprias_itens_calculados, public.composicoes_proprias_grupos,
+              public.composicoes_proprias_calculadas from anon, authenticated;
+grant select on public.composicoes_proprias_itens_calculados, public.composicoes_proprias_grupos,
+                public.composicoes_proprias_calculadas to authenticated;
+
+commit;
