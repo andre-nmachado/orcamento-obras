@@ -16,6 +16,7 @@
 | Segurança dos dados | **RLS** (Row Level Security) do PostgreSQL | cada usuário só enxerga as próprias linhas, garantido pelo banco (RN-10) |
 | Publicação | **Vercel** | publica o frontend a partir do GitHub |
 | Versionamento | **Git** + **GitHub** | histórico e backup |
+| Importação das bases | **GitHub Actions** + Python (`openpyxl`, `xlrd`, `requests`) | lê os arquivos da pasta `dados`; a `xlrd` *(v1.4)* é só para o `.xls` da GOINFRA |
 
 **Não usar neste MVP:** TypeScript, bibliotecas de estado (Redux etc.), frameworks de CSS, backend próprio (Node/Express). O Supabase faz o papel do backend.
 
@@ -71,6 +72,16 @@ Todas as tabelas têm `id` (chave primária, gerada automaticamente) e `criado_e
 | quantidade | numeric | obrigatório, `CHECK (quantidade > 0)` (RN-09) |
 | preco_unitario | numeric | obrigatório, `CHECK (preco_unitario > 0)` e `CHECK (preco_unitario = round(preco_unitario, 2))` (RN-09, RN-18) |
 | memoria_calculo | text | opcional |
+
+**composicoes_referencia** *(v1.4, RN-24)* — preços de referência; só leitura para os usuários
+| Coluna | Tipo | Regra |
+|---|---|---|
+| fonte | text | chave com o código; `SINAPI` ou `GOINFRA` |
+| codigo | text | chave com a fonte; guarda os zeros à esquerda |
+| descricao, unidade | text | obrigatórios |
+| grupo | text | opcional |
+| preco_nao_desonerado, preco_desonerado | numeric(14,2) | opcionais (o SINAPI tem composições sem preço) |
+| data_base | text | obrigatório, formato MM/AAAA |
 
 **Tipos numéricos:** quantidade e preço usam `numeric` (decimal exato), **nunca** `float`/`real`. Isso evita erros de arredondamento do computador.
 

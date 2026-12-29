@@ -651,3 +651,193 @@ begin
   return v_novo;
 end;
 $$;
+
+
+-- ===== T38, spec v1.4 =====
+-- ============================================================
+-- T38 (spec v1.4, RN-24): tabela única de referência (SINAPI + GOINFRA)
+-- Rodar UMA vez no SQL Editor do Supabase. É tudo ou nada: se algo falhar, o banco volta a como estava.
+-- O sistema publicado continua funcionando sem mudança: "sinapi_composicoes" passa a ser uma view
+-- (consulta salva) que mostra só o SINAPI da tabela nova.
+-- ============================================================
+begin;
+
+-- 1) Tabela nova: a chave é fonte + código, então códigos iguais de fontes diferentes não se misturam.
+create table public.composicoes_referencia (
+  fonte                text not null check (fonte in ('SINAPI', 'GOINFRA')),
+  codigo               text not null check (btrim(codigo) <> ''),
+  descricao            text not null,
+  unidade              text not null,
+  grupo                text,
+  preco_nao_desonerado numeric(14,2),
+  preco_desonerado     numeric(14,2),
+  data_base            text not null check (data_base ~ '^(0[1-9]|1[0-2])/[0-9]{4}$'),
+  primary key (fonte, codigo)
+);
+
+-- 2) Usuário logado só consulta; ninguém altera pela tela (CA-12.6).
+alter table public.composicoes_referencia enable row level security;
+create policy referencia_ver on public.composicoes_referencia for select to authenticated using (true);
+revoke all on public.composicoes_referencia from anon, authenticated;
+grant select on public.composicoes_referencia to authenticated, service_role;
+
+-- 3) Copia o SINAPI que já está no banco.
+insert into public.composicoes_referencia
+  (fonte, codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base)
+select 'SINAPI', codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base
+from public.sinapi_composicoes;
+
+-- 4) Confere a cópia, linha por linha. Se houver qualquer diferença, cancela tudo.
+do $$
+begin
+  if exists (
+    (select codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base
+       from public.sinapi_composicoes
+     except
+     select codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base
+       from public.composicoes_referencia where fonte = 'SINAPI')
+  ) or (select count(*) from public.sinapi_composicoes)
+       <> (select count(*) from public.composicoes_referencia where fonte = 'SINAPI') then
+    raise exception 'T38 cancelada: a cópia do SINAPI ficou diferente do original';
+  end if;
+end;
+$$;
+
+-- 5) A tabela antiga vira cópia de segurança, sem acesso pela tela. Será apagada na T40.
+drop function public.buscar_sinapi(text);
+alter table public.sinapi_composicoes rename to sinapi_composicoes_antiga;
+revoke all on public.sinapi_composicoes_antiga from anon, authenticated, service_role;
+
+-- 6) No lugar dela, uma view com o mesmo nome e as mesmas colunas, só de leitura.
+create view public.sinapi_composicoes with (security_invoker = true) as
+select codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base,
+       'GO'::text as uf
+from public.composicoes_referencia
+where fonte = 'SINAPI';
+revoke all on public.sinapi_composicoes from anon, authenticated, service_role;
+grant select on public.sinapi_composicoes to authenticated, service_role;
+
+-- 7) Recria a busca atual, igual à da T29 (só passa a ler da view).
+create function public.buscar_sinapi(p_termo text)
+returns setof public.sinapi_composicoes
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  select s.*
+  from public.sinapi_composicoes s
+  where case
+    when btrim(p_termo) ~ '^[0-9]+$' then s.codigo like btrim(p_termo) || '%'
+    else not exists (
+      select 1
+      from regexp_split_to_table(lower(unaccent(btrim(p_termo))), '\s+') as palavra
+      where palavra <> ''
+        and lower(unaccent(s.descricao)) not like '%' || palavra || '%'
+    )
+  end
+  order by length(s.codigo), s.codigo
+  limit 30;
+$$;
+revoke execute on function public.buscar_sinapi(text) from public, anon;
+grant  execute on function public.buscar_sinapi(text) to authenticated;
+
+-- 8) A importação mensal do SINAPI (T30) passa a gravar na tabela nova e troca só o SINAPI.
+create or replace function public.sinapi_importar(p_dados jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd   integer;
+  v_meses integer;
+begin
+  v_qtd := jsonb_array_length(p_dados);
+  if v_qtd < 5000 then
+    raise exception 'Importação recusada: só % composições (esperado mais de 5.000)', v_qtd;
+  end if;
+
+  select count(distinct x->>'data_base') into v_meses from jsonb_array_elements(p_dados) x;
+  if v_meses <> 1 then
+    raise exception 'Importação recusada: o arquivo mistura % datas-base', v_meses;
+  end if;
+
+  delete from public.composicoes_referencia where fonte = 'SINAPI';
+  insert into public.composicoes_referencia
+    (fonte, codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'SINAPI', codigo, descricao, unidade, grupo, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text, grupo text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.sinapi_importar(jsonb) from public, anon, authenticated;
+grant  execute on function public.sinapi_importar(jsonb) to service_role;
+
+commit;
+
+-- 9) Conferência (CA-17.1): deve mostrar SINAPI | 11/2026 | 10757 | 1008.16 | 991.48
+select fonte, data_base, count(*) as composicoes,
+       max(preco_nao_desonerado) filter (where codigo = '94990') as preco_94990_nao_desonerado,
+       max(preco_desonerado)     filter (where codigo = '94990') as preco_94990_desonerado
+from public.composicoes_referencia
+group by fonte, data_base;
+
+
+-- ===== T39, spec v1.4 =====
+-- ============================================================
+-- T39 (spec v1.4, RN-35): função que recebe a importação da GOINFRA
+-- Rodar no SQL Editor do Supabase. Só cria a função; não altera nenhum dado.
+-- Troca a GOINFRA inteira de uma vez e não toca no SINAPI. Só o administrador (service_role) pode chamar.
+-- ============================================================
+create or replace function public.goinfra_importar(p_dados jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_qtd   integer;
+  v_nova  text;
+  v_atual text;
+begin
+  v_qtd := jsonb_array_length(p_dados);
+  if v_qtd is null or v_qtd < 1500 then
+    raise exception 'Importação recusada: só % serviços (esperado pelo menos 1.500)', coalesce(v_qtd, 0);
+  end if;
+
+  if (select count(distinct x->>'data_base') from jsonb_array_elements(p_dados) x) <> 1 then
+    raise exception 'Importação recusada: os dados precisam ter uma única data-base';
+  end if;
+
+  if exists (select 1 from jsonb_array_elements(p_dados) x
+             where coalesce(btrim(x->>'descricao'), '') = ''
+                or coalesce(btrim(x->>'unidade'), '') = ''
+                or coalesce((x->>'preco_nao_desonerado')::numeric, 0) <= 0
+                or coalesce((x->>'preco_desonerado')::numeric, 0) <= 0) then
+    raise exception 'Importação recusada: há serviço sem descrição, unidade ou preço';
+  end if;
+
+  -- Mês novo não pode ser anterior ao da base atual (compara AAAAMM)
+  v_nova := p_dados->0->>'data_base';
+  select max(data_base) into v_atual from public.composicoes_referencia where fonte = 'GOINFRA';
+  if v_atual is not null and right(v_nova, 4) || left(v_nova, 2) < right(v_atual, 4) || left(v_atual, 2) then
+    raise exception 'Importação recusada: o arquivo (%) é mais antigo que a base atual (%)', v_nova, v_atual;
+  end if;
+
+  delete from public.composicoes_referencia where fonte = 'GOINFRA';
+  insert into public.composicoes_referencia
+    (fonte, codigo, descricao, unidade, preco_nao_desonerado, preco_desonerado, data_base)
+  select 'GOINFRA', codigo, descricao, unidade, preco_nao_desonerado, preco_desonerado, data_base
+  from jsonb_to_recordset(p_dados) as t(
+    codigo text, descricao text, unidade text,
+    preco_nao_desonerado numeric, preco_desonerado numeric, data_base text);
+
+  return v_qtd;
+end;
+$$;
+revoke execute on function public.goinfra_importar(jsonb) from public, anon, authenticated;
+grant  execute on function public.goinfra_importar(jsonb) to service_role;

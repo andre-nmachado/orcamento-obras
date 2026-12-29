@@ -1,6 +1,6 @@
 # Especificação — Sistema de Orçamento de Obras (MVP)
 
-> **Versão:** 1.3 · **Autor:** André Naves Machado · **Status:** em revisão
+> **Versão:** 1.4 · **Autor:** André Naves Machado · **Status:** em revisão
 >
 > Este documento define **o que** o sistema deve fazer. Ele é a referência para a implementação e para a validação. Se algo não estiver escrito aqui, não deve ser implementado sem antes atualizar esta especificação.
 
@@ -48,7 +48,7 @@ As contas de usuário são criadas pelo **administrador** (não há cadastro pú
 
 ## 4. Fora do escopo (versão 2 ou posterior)
 
-- Importação das tabelas ORSE e GOINFRA (o SINAPI já é importado, RN-27)
+- Importação da ORSE, da GOINFRA rodoviária e de outras tabelas (lançamento manual; o SINAPI e a GOINFRA Obras Civis já são importados, RN-27 e RN-35)
 - Cadastro próprio de serviços para reutilização
 - Composições de custo (serviço com insumos e coeficientes)
 - BDI diferenciado (ex.: um BDI para serviços e outro para equipamentos/materiais)
@@ -161,17 +161,28 @@ Exemplo com **BDI de 25,00%** (exibido no cabeçalho do orçamento) e, no cabeç
 - **RN-21** — *(v0.8)* A planilha do orçamento tem cabeçalho destacado (fundo azul, texto branco), linhas de etapa em destaque, linha de TOTAL destacada e valores numéricos alinhados à direita. No celular, a planilha rola para o lado em vez de espremer as colunas. A aparência não altera nenhum valor nem regra.
 - **RN-22** — *(v0.8)* O usuário pode **duplicar** um orçamento da obra informando o nome da cópia (ex.: R01). A cópia fica na mesma obra, com o mesmo BDI e com todas as etapas e itens (todos os campos) na mesma ordem. Depois de criada, a cópia é independente: alterar a cópia não altera o original, e vice-versa. Só é possível duplicar orçamentos do próprio usuário (RN-10).
 - **RN-23** — *(v0.9)* O botão **"Exportar Excel"**, na tela do orçamento, baixa um arquivo .xlsx com a planilha no mesmo layout da tela (seção 5.1), com o BDI no cabeçalho. Preço c/ BDI, total do item, subtotais e TOTAL saem como **fórmulas** do Excel com ARRED (ROUND) de 2 casas, para que a planilha refaça as contas se alguém mudar um valor; ao abrir, os resultados são os mesmos da tela. O nome do arquivo é "Obra - Orçamento.xlsx".
-- **RN-24** — *(v1.0)* O sistema guarda a **base SINAPI de Goiás** só do **mês mais recente**: composições com código, descrição, unidade, grupo, preço **não desonerado** e preço **desonerado**. Os usuários só **consultam** a base; ninguém a altera pela tela. Quando o mês novo é importado, a base inteira é trocada de uma vez; os itens que já estão nos orçamentos **não mudam** (cada item guarda o próprio preço e a própria data-base).
+- **RN-24** — *(atualizada na v1.4)* O sistema guarda uma **base de referência** com duas fontes: **SINAPI** (Goiás) e **GOINFRA** (Obras Civis). De cada fonte fica só o **mês mais recente**: código, descrição, unidade, grupo (quando houver), preço **não desonerado**, preço **desonerado** e data-base. O mesmo código pode existir nas duas fontes sem se misturar. O código é guardado como texto, com os zeros à esquerda (ex.: 020100). Os usuários só **consultam** a base. Importar uma fonte troca só aquela fonte, de uma vez; a outra e os itens já lançados **não mudam**.
 - **RN-25** — *(v1.0)* Cada orçamento tem um **regime**: não desonerado ou desonerado. Orçamentos novos e os já existentes começam como **não desonerado**. O usuário troca o regime no cabeçalho do orçamento. Trocar o regime **não reprecifica** os itens já lançados. Duplicar um orçamento copia também o regime.
-- **RN-26** — *(v1.0)* Na janela de serviço, o usuário pode **buscar no SINAPI** por código (início do código, a partir de 3 dígitos) ou por palavras da descrição (todas as palavras, em qualquer ordem, sem diferenciar acento nem maiúsculas). A lista mostra até 30 composições, com o preço do regime do orçamento. Ao escolher uma, o sistema preenche fonte (SINAPI), código, data-base, descrição, unidade e preço unitário; o usuário informa a quantidade e pode alterar qualquer campo antes de salvar.
+- **RN-26** — *(atualizada na v1.4)* Na janela de serviço, o usuário **busca na base** por código (início do código, a partir de 3 dígitos) ou por palavras da descrição (todas, em qualquer ordem, sem diferenciar acento nem maiúsculas). Os resultados vêm **separados por fonte**, primeiro SINAPI e depois GOINFRA, com até **30 de cada**, a data-base e o preço do regime do orçamento. Ao escolher um, o sistema preenche fonte, código, data-base, descrição, unidade e preço unitário; o usuário informa a quantidade e pode alterar qualquer campo antes de salvar.
 - **RN-27** — *(v1.1, substitui a versão 1.0)* A importação do SINAPI é **semiautomática**: o site da Caixa não aceita downloads feitos por robôs, então o administrador baixa o arquivo `SINAPI-AAAA-MM-formato-xlsx.zip` e o coloca na pasta `dados` do repositório. Ao receber o arquivo, o sistema extrai Goiás, confere e importa sozinho. A importação é **recusada** (sem alterar a base) se o arquivo tiver menos de 5.000 composições, mais de 5% sem preço em Goiás, mês diferente do nome do arquivo, mês anterior ao da base atual ou formato desconhecido. Uma falha gera aviso por e-mail ao administrador.
 - **RN-28** — *(v1.1)* O botão **"Curva ABC"** mostra os serviços do orçamento do maior para o menor **total c/ BDI**, com o percentual de cada um e o percentual acumulado. Itens com a **mesma fonte e o mesmo código** (mesmo em etapas diferentes) são somados numa linha só; itens sem código ficam sozinhos. A classe vem do acumulado **antes** da linha: menos de 80% → **A**; menos de 95% → **B**; o restante → **C** (assim a classe A sempre cobre pelo menos 80% do valor). Empate de total: ordem alfabética da descrição. Os percentuais aparecem com 2 casas. Nada é gravado.
-- **RN-29** — *(v1.1)* O botão **"Comparar regimes"** calcula o total do orçamento nos dois regimes, com um **BDI para cada regime** informado na hora (os dois começam com o BDI do orçamento; mesmas regras de validação da RN-20). Itens com fonte SINAPI cujo código está na base usam o preço **atual** da base em cada regime; os demais itens usam o próprio preço nos dois. As contas são as da RN-20 (ARRED de 2 casas no preço c/ BDI e no total do item). O resultado mostra a data-base, os dois totais, qual regime é mais vantajoso e a diferença, quantos itens foram comparados pelo SINAPI e os números dos que ficaram com o mesmo preço. Nada é gravado: o BDI, o regime e os itens do orçamento não mudam.
-- **RN-30** — *(v1.1)* O botão **"Atualizar preços SINAPI"** mostra antes uma **prévia** dos itens com fonte SINAPI: preço e data-base atuais, preço e data-base novos (pelo regime do orçamento) e a situação — "Será atualizado", "Já atualizado", "Código não encontrado na base" ou "Sem preço na base". Só depois de o usuário confirmar, os itens "Será atualizado" recebem o preço e a data-base da base atual; os demais não mudam. A tela recomenda duplicar o orçamento antes (RN-22). Só é possível atualizar orçamentos do próprio usuário (RN-10).
+- **RN-29** — *(v1.1, atualizada na v1.4)* O botão **"Comparar regimes"** calcula o total do orçamento nos dois regimes, com um **BDI para cada regime** informado na hora (os dois começam com o BDI do orçamento; mesmas regras de validação da RN-20). Itens com fonte SINAPI **ou GOINFRA** cujo código está na base usam o preço **atual** da própria fonte em cada regime; os demais itens usam o próprio preço nos dois. As contas são as da RN-20 (ARRED de 2 casas no preço c/ BDI e no total do item). O resultado mostra a data-base de cada fonte, os dois totais, qual regime é mais vantajoso e a diferença, quantos itens foram comparados pela base e os números dos que ficaram com o mesmo preço. Nada é gravado: o BDI, o regime e os itens do orçamento não mudam.
+- **RN-30** — *(v1.1, atualizada na v1.4)* O botão **"Atualizar preços"** mostra antes uma **prévia** dos itens com fonte SINAPI **ou GOINFRA**, cada um pela própria fonte: fonte, preço e data-base atuais, preço e data-base novos (pelo regime do orçamento) e a situação — "Será atualizado", "Já atualizado", "Código não encontrado na base" ou "Sem preço na base". Só depois de o usuário confirmar, os itens "Será atualizado" recebem o preço e a data-base da base atual; os demais não mudam. A tela recomenda duplicar o orçamento antes (RN-22). Só é possível atualizar orçamentos do próprio usuário (RN-10). Itens de outras fontes (ORSE, Cotação) não aparecem na prévia e não mudam.
 - **RN-31** — *(v1.2)* O usuário pode **excluir** pelo sistema um **orçamento sem nenhuma etapa** e uma **obra sem nenhum orçamento**, depois de confirmar. O próprio banco recusa a exclusão de orçamento com etapa ("Não é possível excluir: o orçamento tem etapas") e de obra com orçamento ("Não é possível excluir: a obra tem orçamentos"). Só é possível excluir o que é do próprio usuário (RN-10).
 - **RN-32** — *(v1.2)* Cada orçamento pode ter, opcionalmente, **responsável técnico**, **registro profissional** (CREA/CAU) e **órgão ou empresa**, editados no cabeçalho do orçamento ("Editar dados"). Duplicar um orçamento copia também esses dados (RN-22).
 - **RN-33** — *(v1.2)* O botão **"Imprimir / PDF"** abre a impressão do navegador já formatada em **A4 paisagem**, de onde o usuário imprime ou escolhe "Salvar como PDF". A impressão mostra: órgão (se informado), título "PLANILHA ORÇAMENTÁRIA", obra e endereço, orçamento, regime, BDI, responsável técnico e registro, data de emissão, a planilha com os mesmos valores da tela (com o cabeçalho da tabela repetido em cada página) e, no fim, linha de assinatura com nome e registro do responsável. Botões, campos, janelas e memórias de cálculo não aparecem.
 - **RN-34** — *(v1.3)* A planilha **não tem coluna de data-base**. Cada item continua guardando a própria data-base (RN-03), que aparece ao abrir o item. O cabeçalho do orçamento mostra uma linha **"Referências:"** com cada fonte usada e suas datas-base, uma vez só: fontes em ordem alfabética (sem diferenciar maiúsculas) e, para cada fonte, as datas da mais antiga para a mais nova — ex.: "GOINFRA 09/2026 · SINAPI 10/2026 e 11/2026". Se o orçamento não tem itens, a linha não aparece. Vale para a tela, a impressão (RN-33) e o Excel (RN-23), que passa a ter a linha de referências e o regime no cabeçalho e não tem mais a coluna Data-base.
+- **RN-35** — *(nova)* A importação da GOINFRA é **semiautomática**. O administrador baixa os dois relatórios "Composição do Serviço" de Obras Civis (com e sem desoneração), renomeia para `GOINFRA-AAAA-MM-com-desoneracao.xls` e `GOINFRA-AAAA-MM-sem-desoneracao.xls` e os coloca na pasta `dados`. O sistema lê a tabela, o regime e a data-base **de dentro** do arquivo. A importação é **recusada**, sem alterar a base, se:
+  - faltar um dos dois arquivos do mês;
+  - o regime ou o mês do nome for diferente do conteúdo;
+  - a tabela não for a de Obras Civis;
+  - o relatório tiver BDI diferente de 0%;
+  - houver menos de 1.500 serviços, código repetido, ou serviço sem descrição, unidade ou preço;
+  - os dois arquivos tiverem códigos, descrições ou unidades diferentes;
+  - o mês for anterior ao da base atual;
+  - o formato for desconhecido.
+
+  Uma falha gera aviso por e-mail ao administrador.
 
 ---
 
@@ -501,12 +512,12 @@ então aparecem 5 linhas, nesta ordem: 104658 (quant. 150, total 35.166,00, 76,7
 **CA-13.2 — orçamento sem itens**
 Dado um orçamento sem itens,
 quando o André abre a tela,
-então os botões "Curva ABC", "Comparar regimes" e "Atualizar preços SINAPI" ficam desativados.
+então os botões "Curva ABC", "Comparar regimes" e "Atualizar preços" ficam desativados.
 
 **CA-13.3 — comparativo**
 Dado o orçamento TESTE FASE C,
 quando o André clica em "Comparar regimes", informa BDI 25 (não desonerado) e 28 (desonerado) e clica em "Comparar",
-então aparecem: base 11/2026; não desonerado R$ 46.023,72; desonerado R$ 46.512,69; mais vantajoso **não desonerado**, diferença de R$ 488,97; 4 itens comparados pelo SINAPI; com o mesmo preço nos dois: 2.2, 2.4.
+então aparecem: base 11/2026; não desonerado R$ 46.023,72; desonerado R$ 46.512,69; mais vantajoso **não desonerado**, diferença de R$ 488,97; 4 itens comparados pela base; com o mesmo preço nos dois: 2.2, 2.4.
 
 **CA-13.4 — BDI inválido no comparativo**
 Dado a janela do comparativo aberta,
@@ -520,7 +531,7 @@ então o orçamento continua com BDI 25%, regime não desonerado e TOTAL c/ BDI 
 
 **CA-13.6 — prévia da atualização**
 Dado o orçamento TESTE FASE C,
-quando o André clica em "Atualizar preços SINAPI",
+quando o André clica em "Atualizar preços",
 então a prévia mostra 5 itens: 2.3 (87292) "Será atualizado" de 700,00 · 10/2026 para 772,69 · 11/2026; 2.4 (99999999) "Código não encontrado na base"; 1.1, 1.2 e 2.1 "Já atualizado"; e o botão diz "Atualizar 1 item".
 
 **CA-13.7 — cancelar a atualização**
@@ -531,11 +542,11 @@ então nenhum item muda e o TOTAL c/ BDI continua R$ 45.842,00.
 **CA-13.8 — confirmar a atualização**
 Dado a prévia do CA-13.6,
 quando o André clica em "Atualizar 1 item",
-então aparece "1 item atualizado para a base SINAPI atual.", o item 2.3 passa a ter preço 772,69 e data-base 11/2026, e o TOTAL c/ BDI passa a R$ 46.023,72.
+então aparece "1 item atualizado para a base atual.", o item 2.3 passa a ter preço 772,69 e data-base 11/2026, e o TOTAL c/ BDI passa a R$ 46.023,72.
 
 **CA-13.9 — nada a atualizar**
 Dado o orçamento já atualizado no CA-13.8,
-quando o André abre de novo "Atualizar preços SINAPI",
+quando o André abre de novo "Atualizar preços",
 então o botão diz "Nada a atualizar" e fica desativado.
 
 **CA-13.10 — orçamento de outro usuário**
@@ -622,6 +633,67 @@ então os dois trazem a mesma linha de referências no topo, sem a coluna Data-b
 Dado o orçamento aberto numa tela de computador,
 quando a planilha carrega,
 então os títulos "Preço unit. (R$)", "Preço unit. c/ BDI (R$)" e "Total c/ BDI (R$)" quebram em duas linhas e a planilha cabe sem rolar para o lado.
+
+### 17. Base GOINFRA (v1.4)
+
+**CA-17.1 — o SINAPI não se perde**
+Dado a base SINAPI 11/2026 com 10.757 composições,
+quando a tabela única é criada,
+então as 10.757 continuam lá, a 94990 continua com 1.008,16 (não desonerado) e 991,48 (desonerado), e os CA-12.2 a CA-12.6 e CA-13.3 a CA-13.10 continuam passando.
+
+**CA-17.2 — importar a GOINFRA**
+Dado os dois arquivos GOINFRA de 08/2026 na pasta `dados`,
+quando o André faz push,
+então o GitHub mostra a importação concluída, com 1.955 serviços e data-base 08/2026; o 020100 fica com 5,54 (não desonerado) e 5,24 (desonerado); e o SINAPI não muda.
+
+**CA-17.3 — arquivo faltando**
+Dado só o arquivo com desoneração na pasta `dados`,
+quando a importação roda,
+então ela falha com uma mensagem que diz qual arquivo falta, e a base não muda.
+
+**CA-17.4 — busca por código com zero à esquerda**
+Dado um orçamento não desonerado,
+quando o André busca "020100",
+então aparece, no grupo GOINFRA 08/2026, "DEMOLIÇÃO MANUAL - COBERTURA TELHA METÁLICA COM TRANSPORTE ATÉ CAÇAMBA E CARGA", m2, R$ 5,54.
+
+**CA-17.5 — busca por palavras**
+Dado a janela de serviço aberta,
+quando o André busca "demolicao telha metalica",
+então o 020100 aparece no grupo GOINFRA, e os resultados do SINAPI, se houver, aparecem antes, no grupo deles.
+
+**CA-17.6 — escolher preenche os campos**
+Dado um orçamento em regime desonerado,
+quando o André escolhe o 020100,
+então os campos ficam: fonte GOINFRA, código 020100, data-base 08/2026, unidade m2 e preço unitário 5,24.
+
+Orçamento de teste **"TESTE GOINFRA"**, BDI 25%, regime não desonerado, uma etapa:
+
+| Item | Fonte | Código | Data-base | Descrição | Unid. | Quant. | Preço unit. | Total c/ BDI |
+|---|---|---|---|---|---|---|---|---|
+| 1.1 | GOINFRA | 020100 | 08/2026 | (da busca) | m2 | 100 | 5,54 | 693,00 |
+| 1.2 | SINAPI | 94990 | 11/2026 | (da busca) | M3 | 5 | 1.008,16 | 6.301,00 |
+| 1.3 | GOINFRA | 051023 | 07/2026 | (da busca) | m3 | 2 | 600,00 | 1.500,00 |
+| 1.4 | GOINFRA | 999999 | 08/2026 | Código inexistente | un | 1 | 100,00 | 125,00 |
+| 1.5 | ORSE | 00123 | 08/2026 | Serviço manual | un | 1 | 50,00 | 62,50 |
+
+TOTAL c/ BDI: R$ 8.681,50.
+
+**CA-17.7 — prévia com duas fontes**
+Dado o orçamento TESTE GOINFRA,
+quando o André clica em "Atualizar preços",
+então a prévia mostra 4 itens: 1.1 e 1.2 "Já atualizado"; 1.3 "Será atualizado", de 600,00 · 07/2026 para 637,01 · 08/2026; 1.4 "Código não encontrado na base". O 1.5 não aparece.
+
+**CA-17.8 — confirmar**
+Dado a prévia do CA-17.7,
+quando o André confirma,
+então só o 1.3 muda e o TOTAL c/ BDI passa a R$ 8.774,02.
+
+**CA-17.9 — comparar regimes com duas fontes**
+Dado o mesmo orçamento,
+quando o André compara com BDI 25 (não desonerado) e 28 (desonerado),
+então aparecem: SINAPI 11/2026 e GOINFRA 08/2026; não desonerado R$ 8.774,02; desonerado R$ 8.831,59; mais vantajoso **não desonerado**, diferença de R$ 57,57; 3 itens comparados pela base; com o mesmo preço nos dois: 1.4 e 1.5.
+
+> Os CA-17.7 a CA-17.9 usam o SINAPI 11/2026. Se o 12/2026 for importado antes do teste, os valores do 94990 precisam ser recalculados.
 
 ---
 

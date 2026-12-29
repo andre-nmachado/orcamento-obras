@@ -177,3 +177,13 @@
 - [x] **T36 — Imprimir / PDF** (RN-33) — Botão "Imprimir / PDF" e estilo de impressão no estilo.css. Pronto quando: CA-15.3 e CA-15.4 passam.
 
 - [x] **T37 — Referências no cabeçalho** (RN-34) — Tirar a coluna Data-base da planilha (tela, impressão e Excel), mostrar "Referências:" no cabeçalho e títulos de coluna em duas linhas. Pronto quando: CA-16.1 a CA-16.5 passam, e CA-11.1 a CA-11.3 continuam passando.
+
+---
+
+## Fase 12 — Base GOINFRA (v1.4)
+
+- [x] **T38 — Tabela única de referência** (RN-24). Criar a tabela com chave fonte + código, copiar o SINAPI e manter as funções atuais funcionando, inclusive a importação da T30. Pronto quando: CA-17.1 passa.
+
+- [ ] **T39 — Importar a GOINFRA** (RN-35). Novo script e novo workflow. Pronto quando: CA-17.2 e CA-17.3 passam.
+
+- [ ] **T40 — Busca, atualização e comparativo com duas fontes** (RN-26, RN-29, RN-30). Apagar a cópia de segurança `sinapi_composicoes_antiga`, a view `sinapi_composicoes` e as funções antigas. Pronto quando: CA-17.4 a CA-17.9 passam, e CA-12.x e CA-13.x continuam passando.
